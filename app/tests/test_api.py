@@ -43,7 +43,8 @@ def test_aislamiento_de_empresa_tenant_requerido():
 
     response = client.get("/api/v1/clientes", headers=headers)
 
-    assert response.status_code == 403
+    # Token inválido: 401 (BUG-12), para que el front cierre sesión.
+    assert response.status_code == 401
 
 def test_flujo_completo_entrega_y_saldo():
     db = SessionLocal()

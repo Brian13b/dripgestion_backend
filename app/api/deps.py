@@ -28,15 +28,22 @@ def get_current_user(db: Session = Depends(get_db), token: str = Depends(reusabl
         token_version: int = payload.get("version") 
         token_data = schemas.token.TokenPayload(**payload)
     except (JWTError, ValidationError):
+        # 401 (no 403): el front cierra sesión ante un 401, p. ej. con un token vencido (BUG-12).
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
+            status_code=status.HTTP_401_UNAUTHORIZED,
             detail="No se pudo validar las credenciales",
+            headers={"WWW-Authenticate": "Bearer"},
         )
-        
+
     user = db.query(models.user.User).filter(models.user.User.id == token_data.sub).first()
-    
+
     if not user:
-        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+        # Token válido de un usuario que ya no existe: sesión inválida, no "recurso no encontrado".
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Usuario no encontrado",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     if not user.is_active:
         raise HTTPException(status_code=400, detail="Usuario inactivo")
         

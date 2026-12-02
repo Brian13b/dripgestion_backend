@@ -92,9 +92,16 @@ def test_ruta_protegida_sin_token_401(mundo):
     assert mundo.client.get("/api/v1/clientes").status_code == 401
 
 
-@bug("BUG-12", "un token inválido devuelve 403; debería ser 401 para que el front pueda renovar sesión")
 def test_token_invalido_devuelve_401(mundo):
     res = mundo.client.get("/api/v1/auth/me", headers={"Authorization": "Bearer basura"})
+    assert res.status_code == 401
+    assert res.headers.get("www-authenticate") == "Bearer"
+
+
+def test_token_de_usuario_inexistente_devuelve_401(db, mundo):
+    db.delete(mundo.rep_a)
+    db.commit()
+    res = mundo.client.get("/api/v1/auth/me", headers=mundo.h_rep_a)
     assert res.status_code == 401
 
 

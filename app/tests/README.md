@@ -48,4 +48,11 @@ fallo ("XPASS strict") para que se quite el decorador.
 ## Limitaciones
 - SQLite no tiene bloqueo de fila: la prueba de carga paralela se saltea ahí (`skipped`) y solo corre con
   `TEST_DATABASE_URL`. El bloqueo se verifica igualmente compilando la consulta para PostgreSQL.
-- La suite todavía no se corrió contra un PostgreSQL real (no había uno disponible).
+- Última corrida contra PostgreSQL real (16, Docker, 1/12/2026): 303 passed, 27 xfailed, 0 fallos, 0 saltados.
+  Para repetirla con un contenedor descartable:
+
+```powershell
+docker run -d --name dripgestion-pg-test -e POSTGRES_USER=test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=dripgestion_test -p 55432:5432 postgres:16-alpine
+$env:TEST_DATABASE_URL = "postgresql://test:test@localhost:55432/dripgestion_test"
+.\venv\Scripts\python.exe -m pytest app/tests -rx -q
+```
