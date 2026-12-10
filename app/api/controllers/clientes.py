@@ -2,8 +2,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from app import models, schemas
 from app.api import deps
+from app.schemas.cliente import HistorialClienteResponse
 from app.db.session import get_db
-from app.services import cliente_service
+from app.services import cliente_service, historial_cliente_service
 
 router = APIRouter()
 
@@ -22,6 +23,13 @@ def create_cliente(cliente_in: schemas.ClienteCreate, db: Session = Depends(get_
 def read_cliente_by_id(cliente_id: int, db: Session = Depends(get_db), current_user: models.user.User = Depends(deps.get_current_staff)):
     try:
         return cliente_service.obtener_cliente_por_id(db, cliente_id, current_user.tenant_id)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+@router.get("/{cliente_id}/movimientos", response_model=HistorialClienteResponse)
+def read_historial_cliente(cliente_id: int, db: Session = Depends(get_db), skip: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=100), solo_pagos: bool = False, current_user: models.user.User = Depends(deps.get_current_staff)):
+    try:
+        return historial_cliente_service.obtener_historial(db, cliente_id, current_user.tenant_id, skip, limit, solo_pagos)
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
 
