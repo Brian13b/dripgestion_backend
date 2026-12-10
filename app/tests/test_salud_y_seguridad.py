@@ -1,7 +1,8 @@
 """Salud del servicio, CORS y credenciales por defecto."""
+import pytest
+
 from app.core.config import settings
 from app.db.init_db import init_superadmin
-from app.tests.conftest import bug
 
 LOGIN = "/api/v1/auth/login/access-token"
 
@@ -28,10 +29,21 @@ def test_cors_no_permite_origenes_desconocidos(client):
     assert "access-control-allow-origin" not in res.headers
 
 
-@bug("BUG-24", "el regex de CORS acepta CUALQUIER *.vercel.app con credenciales: cualquiera con una cuenta de Vercel puede llamar a la API desde el navegador de un usuario")
 def test_cors_no_acepta_cualquier_subdominio_de_vercel(client):
     res = client.options("/api/v1/clientes", headers={"Origin": "https://sitio-ajeno.vercel.app", "Access-Control-Request-Method": "GET"})
     assert "access-control-allow-origin" not in res.headers
+
+
+@pytest.mark.parametrize("origen", ["https://dripgestion.com", "https://empresa.dripgestion.com"])
+def test_cors_no_acepta_un_dominio_que_no_esta_en_la_lista(client, origen):
+    res = client.options("/api/v1/clientes", headers={"Origin": origen, "Access-Control-Request-Method": "GET"})
+    assert "access-control-allow-origin" not in res.headers
+
+
+def test_cors_no_permite_credenciales(client):
+    # La sesión viaja en el header Authorization, no en cookies.
+    res = client.options("/api/v1/clientes", headers={"Origin": "http://localhost:5173", "Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "authorization"})
+    assert res.status_code == 200 and "access-control-allow-credentials" not in res.headers
 
 
 def test_superadmin_inicial_se_crea_una_sola_vez(db, monkeypatch):

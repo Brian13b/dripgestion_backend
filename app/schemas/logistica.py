@@ -1,6 +1,7 @@
 from datetime import date, datetime, time
 from typing import Any, Dict, List, Literal, Optional
 from app.models.logistica import MetodoPago, RolTurno
+from app.db.types import DINERO_MAXIMO
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 class RecorridoBase(BaseModel):
@@ -36,8 +37,8 @@ class MovimientoCreate(BaseModel):
 
   devoluciones_envases: Optional[Dict[str, int]] = None
 
-  monto_total: float = Field(ge=0)
-  monto_cobrado: float = Field(ge=0)
+  monto_total: float = Field(ge=0, le=DINERO_MAXIMO)
+  monto_cobrado: float = Field(ge=0, le=DINERO_MAXIMO)
   metodo_pago: MetodoPago
   observacion: Optional[str] = None
 
@@ -91,7 +92,7 @@ class MovimientoResponse(MovimientoCreate):
     from_attributes = True
 
 class PagoManualCreate(BaseModel):
-  monto: float = Field(gt=0)
+  monto: float = Field(gt=0, le=DINERO_MAXIMO)
   metodo_pago: Literal["efectivo", "transferencia"]
   observacion: str = ""
 

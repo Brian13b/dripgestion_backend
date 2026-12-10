@@ -1,8 +1,9 @@
-from sqlalchemy import Column, Integer, String, Float, ForeignKey, DateTime, Date, Time, JSON, Enum, UniqueConstraint, Boolean, false
+from sqlalchemy import Column, Integer, String, ForeignKey, DateTime, Date, Time, JSON, Enum, UniqueConstraint, Boolean, false
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 import enum
 from app.db.base import Base
+from app.db.types import Dinero
 
 class MetodoPago(str, enum.Enum):
     EFECTIVO = "efectivo"
@@ -45,8 +46,8 @@ class Movimiento(Base):
     
     detalles = Column(JSON, default={})
     
-    monto_total = Column(Float, default=0.0)
-    monto_cobrado = Column(Float, default=0.0) 
+    monto_total = Column(Dinero, default=0.0)
+    monto_cobrado = Column(Dinero, default=0.0) 
     metodo_pago = Column(Enum(MetodoPago), default=MetodoPago.EFECTIVO)
     
     observacion = Column(String, nullable=True)

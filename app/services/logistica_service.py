@@ -1,3 +1,4 @@
+import logging
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Optional
@@ -7,13 +8,15 @@ from app.models.cliente import Cliente
 from app.models.logistica import Recorrido
 from app.models.producto import Producto, TipoEnvase
 from app.models.user import UserRole
-from app.services.errores import NoEncontrado, PermisoDenegado  # noqa: F401  (re-exportados)
+from app.services.errores import ErrorInterno, NoEncontrado, PermisoDenegado  # noqa: F401  (re-exportados)
 from app.services import turno_service
 from app.schemas.logistica import MovimientoCreate, PagoManualCreate
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.models.logistica import Movimiento
+
+logger = logging.getLogger(__name__)
 
 
 class ClaveIdempotenciaReutilizada(ValueError):
@@ -196,6 +199,10 @@ def registrar_entrega(
         entregado = int(cant)
         devuelto = 0
 
+      # Un producto dado de baja no se entrega, pero sus envases se pueden devolver.
+      if entregado > 0 and not producto.activo:
+        raise ValueError(f"El producto {producto.nombre} está inactivo y no se puede entregar")
+
       subtotal_catalogo += (producto.precio_actual or 0.0) * entregado
 
       # Solo los productos retornables con tipo_envase_id modifican el saldo de envases
@@ -206,8 +213,9 @@ def registrar_entrega(
       if clave_envase not in stock_actualizado:
         stock_actualizado[clave_envase] = 0
 
-      nuevo_saldo_envase = stock_actualizado[clave_envase] + (entregado - devuelto)
-      stock_actualizado[clave_envase] = max(0, nuevo_saldo_envase)
+      # Puede quedar negativo (devolvió más de lo registrado): no se recorta para que
+      # el saldo siempre coincida con los movimientos (riesgo 4).
+      stock_actualizado[clave_envase] += entregado - devuelto
 
     # El total nunca puede superar el valor de lo entregado según el catálogo
     # (sí puede ser menor: descuentos). BUG-18: con el detalle vacío el respaldo es 0,
@@ -234,7 +242,7 @@ def registrar_entrega(
         if clave_envase not in envases_validos:
           raise ValueError(f"Tipo de envase ID {envase_id} no válido")
         actual = stock_actualizado.get(clave_envase, 0)
-        stock_actualizado[clave_envase] = max(0, actual - int(cant_devuelta))
+        stock_actualizado[clave_envase] = actual - int(cant_devuelta)
 
     cliente.stock_envases = stock_actualizado
 
@@ -284,9 +292,10 @@ def registrar_entrega(
     if ganador is not None:
       return ganador
     raise ValueError("Error al registrar la entrega: conflicto de datos")
-  except Exception as e:
+  except Exception:
     db.rollback()
-    raise ValueError(f"Error al registrar la entrega: {str(e)}")
+    logger.exception("Error al registrar la entrega (tenant %s)", tenant_id)
+    raise ErrorInterno("No se pudo registrar la entrega. Probá de nuevo.")
 
 
 def registrar_pago_manual(
@@ -344,9 +353,10 @@ def registrar_pago_manual(
       cli = db.query(Cliente).filter(Cliente.id == cliente_id).first()
       return {"message": "Pago ya registrado", "nuevo_saldo": cli.saldo_dinero, "repetido": True}
     raise ValueError("Error al registrar el pago manual: conflicto de datos")
-  except Exception as e:
+  except Exception:
     db.rollback()
-    raise ValueError(f"Error al registrar el pago manual: {str(e)}")
+    logger.exception("Error al registrar el pago manual (tenant %s)", tenant_id)
+    raise ErrorInterno("No se pudo registrar el pago. Probá de nuevo.")
 
 
 def obtener_historial_dia(

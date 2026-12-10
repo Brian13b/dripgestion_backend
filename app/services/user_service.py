@@ -2,6 +2,7 @@ from sqlalchemy.orm import Session
 from app.crud import crud_user
 from app.models.user import User, UserRole
 from app.schemas.user import UserCreate, UserUpdate
+from app.services.errores import Conflicto, NoEncontrado
 from fastapi import HTTPException, status
 
 # Roles que un administrador de empresa puede asignar. SUPERADMIN y CLIENTE quedan afuera:
@@ -33,7 +34,18 @@ def obtener_por_id(db: Session, user_id: int, tenant_id: int):
         User.role != UserRole.CLIENTE,
     ).first()
 
-def actualizar_usuario(db: Session, user_id: int, user_in: UserUpdate, tenant_id: int):
+def _validar_cambio_propio(user_in: UserUpdate, actor: User):
+    """Nadie se desactiva ni cambia su propio rol: la empresa no puede quedar sin administrador."""
+    cambios = user_in.model_dump(exclude_unset=True)
+    if cambios.get("is_active") is False:
+        raise ValueError("No podés desactivar tu propio usuario.")
+    if "role" in cambios and cambios["role"] != actor.role:
+        raise ValueError("No podés cambiar tu propio rol.")
+
+
+def actualizar_usuario(db: Session, user_id: int, user_in: UserUpdate, tenant_id: int, actor: User):
+    if user_id == actor.id:
+        _validar_cambio_propio(user_in, actor)
     _validar_rol_asignable(user_in.role)
     user_existente = crud_user.get_user_by_username(db, user_in.username, tenant_id)
     if user_existente and user_existente.id != user_id:
@@ -45,8 +57,17 @@ def actualizar_usuario(db: Session, user_id: int, user_in: UserUpdate, tenant_id
         
     return user_actualizado
 
-def eliminar_usuario(db: Session, user_id: int, tenant_id: int):
-    user = crud_user.delete_user(db, user_id, tenant_id)
+def eliminar_usuario(db: Session, user_id: int, tenant_id: int, actor_id: int):
+    if user_id == actor_id:
+        raise ValueError("No podés eliminar tu propio usuario.")
+    user = obtener_por_id(db, user_id, tenant_id)
     if not user:
-        raise ValueError("El usuario no existe o no pertenece a tu empresa.")
-    return user
+        raise NoEncontrado("El usuario no existe o no pertenece a tu empresa.")
+    referencias = crud_user.referencias_de_usuario(db, user.id)
+    if referencias:
+        raise Conflicto(
+            f"No se puede eliminar: el usuario tiene {', '.join(referencias)}. "
+            "El historial se conserva; para quitarle el acceso, cambiale la contraseña "
+            "(eso cierra sus sesiones)."
+        )
+    crud_user.delete_user(db, user)

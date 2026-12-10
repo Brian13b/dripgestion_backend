@@ -6,7 +6,7 @@ from datetime import date
 
 from app.models.cliente import Cliente
 from app.models.logistica import Movimiento
-from app.tests.conftest import (bug, detalle_para_total, crear_cliente_db, crear_envase, crear_producto, crear_recorrido_db, login)
+from app.tests.conftest import (detalle_para_total, crear_cliente_db, crear_envase, crear_producto, crear_recorrido_db, login)
 
 API = "/api/v1/logistica"
 
@@ -84,11 +84,12 @@ def test_eliminar_recorrido_sin_historial(db, mundo):
     assert mundo.client.delete(f"{API}/recorridos/{ruta.id}", headers=mundo.h_admin_a).status_code == 200
 
 
-@bug("BUG-16", "eliminar un recorrido que tiene movimientos viola la FK: 500")
-def test_eliminar_recorrido_con_movimientos_no_rompe(db, mundo):
+def test_eliminar_recorrido_con_movimientos_409(db, mundo):
     ruta = crear_recorrido_db(db, mundo.ta.id, "R", [mundo.cli_a.id], mundo.rep_a.id)
     mundo.client.post(f"{API}/movimientos", json=mov(mundo.cli_a.id, 100, 100, recorrido_id=ruta.id), headers=mundo.h_rep_a)
-    assert mundo.client.delete(f"{API}/recorridos/{ruta.id}", headers=mundo.h_admin_a).status_code in (200, 400, 409)
+    res = mundo.client.delete(f"{API}/recorridos/{ruta.id}", headers=mundo.h_admin_a)
+    assert res.status_code == 409 and "entregas" in res.json()["detail"]
+    assert [r["id"] for r in mundo.client.get(f"{API}/recorridos", headers=mundo.h_admin_a).json()].count(ruta.id) == 1
 
 
 def test_se_puede_desasignar_repartidor(db, mundo):
@@ -188,13 +189,22 @@ def test_cantidad_no_numerica_422(mundo):
     assert mundo.client.post(f"{API}/movimientos", json=mov(mundo.cli_a.id, 1, 1, detalles=det), headers=mundo.h_admin_a).status_code == 422
 
 
-def test_el_saldo_de_envases_no_baja_de_cero_comportamiento_actual(db, mundo):
-    """Caracterización: devolver más de lo que debe deja 0 (se pierde el excedente)."""
+def test_devolver_mas_de_lo_prestado_deja_saldo_negativo(db, mundo):
+    """Riesgo 4: no se recorta, así el saldo siempre coincide con los movimientos."""
     clave = str(mundo.envase_a.id)
     cli = crear_cliente_db(db, mundo.ta.id, "Poco", "2615550053", stock={clave: 1})
-    body = mov(cli.id, 0, 0, devoluciones_envases={clave: 5})
-    mundo.client.post(f"{API}/movimientos", json=body, headers=mundo.h_admin_a)
-    assert estado(db, cli.id)[1] == {clave: 0}
+    mundo.client.post(f"{API}/movimientos", json=mov(cli.id, 0, 0, devoluciones_envases={clave: 5}), headers=mundo.h_admin_a)
+    assert estado(db, cli.id)[1] == {clave: -4}
+    det = {str(mundo.agua_a.id): {"entregado": 1, "devuelto": 3}}
+    mundo.client.post(f"{API}/movimientos", json=mov(cli.id, 0, 0, detalles=det), headers=mundo.h_admin_a)
+    assert estado(db, cli.id)[1] == {clave: -6}
+
+
+def test_el_cliente_muestra_los_envases_a_favor(db, mundo):
+    clave = str(mundo.envase_a.id)
+    cli = crear_cliente_db(db, mundo.ta.id, "A favor", "2615550054", stock={clave: -2})
+    detalle = mundo.client.get(f"/api/v1/clientes/{cli.id}", headers=mundo.h_admin_a).json()["envases_detalle"]
+    assert [(e["cantidad"], e["subtotal_reposicion"]) for e in detalle] == [(-2, 0)]
 
 
 # ─── Permisos del repartidor en la entrega ────────────────────────────────────
@@ -474,3 +484,51 @@ def test_aislamiento_de_resumen_mes(mundo):
     mundo.client.post(f"{API}/movimientos", json=mov(mundo.cli_b.id, 1000, 1000), headers=mundo.h_admin_b)
     res = mundo.client.get(f"{API}/historial/mes-actual", headers=mundo.h_admin_a).json()
     assert (res["efectivo"], res["transferencia"], res["fiado"], res["visitas_excepcionales"]) == (0, 0, 0, 0)
+
+
+# ─── Referencias de un recorrido (BUG-08) ─────────────────────────────────────
+def _ruta(mundo, **extra):
+    body = {"nombre": "Ruta", "dia_semana": 1, "clientes_orden": [], **extra}
+    return mundo.client.post("/api/v1/logistica/recorridos", json=body, headers=mundo.h_admin_a)
+
+
+def test_crear_recorrido_con_repartidor_y_clientes_propios(mundo):
+    res = _ruta(mundo, repartidor_id=mundo.rep_a.id, clientes_orden=[mundo.cli_a.id])
+    assert res.status_code == 200, res.text
+    assert res.json()["clientes_orden"] == [mundo.cli_a.id]
+
+
+def test_crear_recorrido_rechaza_como_repartidor_a_quien_no_lo_es(mundo):
+    assert _ruta(mundo, repartidor_id=mundo.admin_a.id).status_code == 400
+    assert _ruta(mundo, repartidor_id=99999).status_code == 400
+
+
+def test_crear_recorrido_con_clientes_orden_nulo_queda_vacio(mundo):
+    res = _ruta(mundo, clientes_orden=None)
+    assert res.status_code == 200 and res.json()["clientes_orden"] == []
+
+
+def test_editar_recorrido_no_acepta_agregar_clientes_ajenos(mundo):
+    rid = _ruta(mundo, clientes_orden=[mundo.cli_a.id]).json()["id"]
+    res = mundo.client.put(f"/api/v1/logistica/recorridos/{rid}", json={"clientes_orden": [mundo.cli_a.id, mundo.cli_b.id]}, headers=mundo.h_admin_a)
+    assert res.status_code == 400
+    assert mundo.client.get(f"/api/v1/logistica/recorridos/{rid}", headers=mundo.h_admin_a).json()["clientes_orden"] == [mundo.cli_a.id]
+
+
+def test_editar_recorrido_con_ids_viejos_invalidos_los_limpia_sin_bloquear(db, mundo):
+    """El front reenvía la lista guardada: un ID viejo (cliente borrado o ajeno) no puede trabar la edición."""
+    from app.tests.conftest import crear_recorrido_db
+
+    ruta = crear_recorrido_db(db, mundo.ta.id, "Vieja", [99999, mundo.cli_a.id, mundo.cli_b.id])
+    res = mundo.client.put(f"/api/v1/logistica/recorridos/{ruta.id}", json={"nombre": "Nueva", "clientes_orden": [99999, mundo.cli_a.id, mundo.cli_b.id]}, headers=mundo.h_admin_a)
+    assert res.status_code == 200, res.text
+    assert res.json()["clientes_orden"] == [mundo.cli_a.id]
+
+
+def test_borrar_un_cliente_lo_saca_de_los_recorridos(db, mundo):
+    from app.tests.conftest import crear_cliente_db
+
+    otro = crear_cliente_db(db, mundo.ta.id, "Otro", "2615551010")
+    rid = _ruta(mundo, clientes_orden=[otro.id, mundo.cli_a.id]).json()["id"]
+    assert mundo.client.delete(f"/api/v1/clientes/{otro.id}", headers=mundo.h_admin_a).status_code == 200
+    assert mundo.client.get(f"/api/v1/logistica/recorridos/{rid}", headers=mundo.h_admin_a).json()["clientes_orden"] == [mundo.cli_a.id]

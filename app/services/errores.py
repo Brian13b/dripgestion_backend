@@ -11,3 +11,10 @@ class NoEncontrado(ValueError):
 
 class Conflicto(ValueError):
   """La operación choca con algo ya existente (HTTP 409)."""
+
+
+class ErrorInterno(Exception):
+  """Fallo inesperado ya registrado en el log (HTTP 500). El mensaje es apto para el cliente.
+
+  No hereda de ValueError: no es un error de negocio ni debe responderse como tal.
+  """

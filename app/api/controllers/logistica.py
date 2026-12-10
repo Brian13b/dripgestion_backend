@@ -8,14 +8,17 @@ from app.core.timezone import hoy_local
 from app.db.session import get_db
 from app.schemas.logistica import PagoManualCreate, RecorridoAsignarRepartidor
 from app.services import logistica_service, turno_service
-from app.services.errores import Conflicto, NoEncontrado, PermisoDenegado
+from app.services.errores import Conflicto, ErrorInterno, NoEncontrado, PermisoDenegado
 from app.crud import crud_logistica
 
 router = APIRouter()
 
 @router.post("/recorridos", response_model=schemas.RecorridoResponse)
 def create_recorrido(recorrido_in: schemas.RecorridoCreate, db: Session = Depends(get_db), current_admin: models.user.User = Depends(deps.get_current_admin)):
-    return crud_logistica.create_recorrido(db, recorrido_in.model_dump(), current_admin.tenant_id)
+    try:
+        return crud_logistica.create_recorrido(db, recorrido_in.model_dump(), current_admin.tenant_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 @router.get("/recorridos", response_model=List[schemas.RecorridoResponse])
 def get_recorridos(db: Session = Depends(get_db), current_user: models.user.User = Depends(deps.get_current_staff)):
@@ -44,7 +47,12 @@ def update_recorrido(recorrido_id: int, recorrido_in: schemas.RecorridoUpdate, d
     if recorrido_in.nombre:
         recorrido.nombre = recorrido_in.nombre
     if recorrido_in.clientes_orden is not None:
-        recorrido.clientes_orden = recorrido_in.clientes_orden
+        try:
+            recorrido.clientes_orden = crud_logistica.validar_clientes_orden(
+                db, recorrido_in.clientes_orden, current_admin.tenant_id, recorrido.clientes_orden
+            )
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
 
     db.commit()
     db.refresh(recorrido)
@@ -68,7 +76,10 @@ def delete_recorrido(recorrido_id: int, db: Session = Depends(get_db), current_a
     recorrido = crud_logistica.get_recorrido(db, recorrido_id, current_admin.tenant_id)
     if not recorrido:
         raise HTTPException(status_code=404, detail="Recorrido no encontrado")
-    crud_logistica.delete_recorrido(db, recorrido)
+    try:
+        crud_logistica.delete_recorrido(db, recorrido)
+    except Conflicto as e:
+        raise HTTPException(status_code=409, detail=str(e))
     return {"message": "Recorrido eliminado exitosamente"}
 
 @router.post("/movimientos")
@@ -76,6 +87,8 @@ def registrar_movimiento(mov_in: schemas.MovimientoCreate, db: Session = Depends
     """Con el header `Idempotency-Key` (UUID) un reintento NO duplica la entrega."""
     try:
         return logistica_service.registrar_entrega(db, mov_in, current_user, current_user.tenant_id, idempotency_key)
+    except ErrorInterno as e:
+        raise HTTPException(status_code=500, detail=str(e))
     except logistica_service.ClaveIdempotenciaReutilizada as e:
         raise HTTPException(status_code=409, detail=str(e))
     except logistica_service.PermisoDenegado as e:
@@ -90,6 +103,8 @@ def registrar_pago_manual(cliente_id: int, pago_in: PagoManualCreate, db: Sessio
     """Con el header `Idempotency-Key` (UUID) un reintento NO duplica el pago."""
     try:
         return logistica_service.registrar_pago_manual(db, cliente_id, pago_in, current_user, current_user.tenant_id, idempotency_key)
+    except ErrorInterno as e:
+        raise HTTPException(status_code=500, detail=str(e))
     except logistica_service.ClaveIdempotenciaReutilizada as e:
         raise HTTPException(status_code=409, detail=str(e))
     except logistica_service.PermisoDenegado as e:

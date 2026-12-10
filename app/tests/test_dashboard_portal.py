@@ -1,5 +1,7 @@
 """Dashboard de métricas (admin) y portal del cliente."""
-from app.tests.conftest import bug, detalle_para_total, crear_cliente_db, crear_envase, crear_recorrido_db, login
+import pytest
+
+from app.tests.conftest import detalle_para_total, crear_cliente_db, crear_envase, crear_recorrido_db, login
 
 API = "/api/v1"
 
@@ -72,14 +74,22 @@ def test_dashboard_requiere_admin(mundo):
     assert mundo.client.get(f"{API}/dashboard/resumen").status_code == 401
 
 
-@bug("BUG-22", "mes fuera de rango (13) provoca IndexError -> 500 con el texto interno del error")
 def test_dashboard_mes_invalido_se_rechaza(mundo):
     assert dash(mundo, "?mes_a=13&anio_a=2026").status_code in (400, 422)
 
 
-@bug("BUG-22", "mes_a=-1 o años absurdos se toman como válidos (mes negativo indexa la lista desde el final)")
 def test_dashboard_mes_negativo_se_rechaza(mundo):
     assert dash(mundo, "?mes_a=-1&anio_a=2026").status_code in (400, 422)
+
+
+@pytest.mark.parametrize("query", ["?mes_a=0", "?mes_b=13&anio_b=2026", "?mes_b=-1&anio_b=2026", "?anio_a=0", "?anio_a=99999", "?mes_b=3&anio_b=1899"])
+def test_dashboard_periodo_fuera_de_rango_422(mundo, query):
+    assert dash(mundo, query).status_code == 422
+
+
+def test_dashboard_acepta_mes_con_cero_a_la_izquierda(mundo):
+    # Así lo manda el front (input type="month").
+    assert dash(mundo, "?mes_a=03&anio_a=2026").json()["labels"]["mes_a"] == "Mar 2026"
 
 
 # ─── Portal del cliente ───────────────────────────────────────────────────────
@@ -121,3 +131,22 @@ def test_portal_tras_eliminar_al_cliente_el_acceso_deja_de_funcionar(db, mundo):
     h = login(mundo.client, "2615550097", mundo.ta.id, password="1234")
     assert mundo.client.delete(f"{API}/clientes/{cli.id}", headers=mundo.h_admin_a).status_code == 200
     assert mundo.client.get(f"{API}/portal/mi-cuenta", headers=h).status_code in (401, 403, 404)
+
+
+# ─── Envases a favor (riesgo 4) ───────────────────────────────────────────────
+def test_envases_a_favor_se_ven_en_el_portal_pero_no_descuentan_el_total(db, mundo):
+    otro = crear_envase(db, mundo.ta.id, "SIF", "Sifón")
+    crear_cliente_db(db, mundo.ta.id, "Mixto", "2615550098", stock={str(mundo.envase_a.id): 3, str(otro.id): -2})
+    h = login(mundo.client, "2615550098", mundo.ta.id, password="1234")
+    cuenta = mundo.client.get(f"{API}/portal/mi-cuenta", headers=h).json()
+    assert cuenta["total_envases"] == 3
+    assert sorted(e["cantidad"] for e in cuenta["envases_detalle"]) == [-2, 3]
+
+
+def test_envases_a_favor_no_restan_envases_en_la_calle(db, mundo):
+    clave = str(mundo.envase_a.id)
+    crear_cliente_db(db, mundo.ta.id, "Debe", "2615550099", stock={clave: 3})
+    crear_cliente_db(db, mundo.ta.id, "A favor", "2615550100", stock={clave: -2})
+    data = dash(mundo).json()
+    assert data["kpis"]["total_envases"] == 3
+    assert [e["cantidad"] for e in data["envases_por_tipo"]] == [3]

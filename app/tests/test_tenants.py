@@ -1,6 +1,8 @@
 """Empresas (tenants): alta por el superadmin, suspensión, branding y logo."""
 import io
 
+import pytest
+
 from app.models.tenant import Tenant
 from app.tests.conftest import bug, login
 
@@ -90,19 +92,16 @@ def test_alta_normaliza_subdominio_a_minusculas(mundo, db):
     assert db.query(Tenant).filter(Tenant.subdominio == "hielos-sur").count() == 1
 
 
-@bug("BUG-09", "el chequeo de subdominio repetido compara SIN normalizar: 'AGUAS-A' pasa el control y revienta con IntegrityError (500)")
 def test_alta_con_subdominio_repetido_en_mayusculas_400(mundo):
     res = mundo.client.post(f"{API}/onboarding", json={**ALTA, "subdominio": "AGUAS-A"}, headers=mundo.h_super)
     assert res.status_code == 400
 
 
-@bug("BUG-09", "el subdominio no se valida (espacios, puntos, barras): rompe la resolución por hostname")
 def test_alta_con_subdominio_invalido_se_rechaza(mundo):
     res = mundo.client.post(f"{API}/onboarding", json={**ALTA, "subdominio": "mi empresa/../x"}, headers=mundo.h_super)
     assert res.status_code in (400, 422)
 
 
-@bug("BUG-13", "la contraseña inicial del admin no tiene validación de largo/complejidad")
 def test_alta_con_password_debil_se_rechaza(mundo):
     res = mundo.client.post(f"{API}/onboarding", json={**ALTA, "admin_password": "1"}, headers=mundo.h_super)
     assert res.status_code in (400, 422)
@@ -150,17 +149,56 @@ def test_editar_empresa_inexistente_404(mundo):
     assert mundo.client.put(f"{API}/9999", json={"nombre": "x"}, headers=mundo.h_super).status_code == 404
 
 
-@bug("BUG-09", "el superadmin no puede editar una empresa SUSPENDIDA (crud filtra is_active=True): responde 404")
 def test_superadmin_puede_editar_empresa_suspendida(db, mundo):
     mundo.tb.is_active = False
     db.commit()
     assert mundo.client.put(f"{API}/{mundo.tb.id}", json={"nombre": "Soda B (suspendida)"}, headers=mundo.h_super).status_code == 200
 
 
-@bug("BUG-09", "los colores/fuente del branding no se validan (valores arbitrarios se inyectan luego en el CSS del front)")
 def test_color_con_valor_arbitrario_se_rechaza(mundo):
     res = mundo.client.put(f"{API}/config", json={"color_primario": "red;}</style><script>alert(1)</script>"}, headers=mundo.h_admin_a)
     assert res.status_code in (400, 422)
+
+
+@pytest.mark.parametrize("campo,valor", [
+    ("color_primario", "naranja"), ("color_background", "#12"), ("color_danger", ""),
+    ("font_sans", "x; background:url(//malo)"), ("font_sans", "Inter}</style>"),
+])
+def test_branding_invalido_422(mundo, campo, valor):
+    assert mundo.client.put(f"{API}/config", json={campo: valor}, headers=mundo.h_admin_a).status_code == 422
+
+
+@pytest.mark.parametrize("fuente", ["'Inter', sans-serif", "'Poppins', sans-serif", "'Roboto', sans-serif", "'Nunito', sans-serif"])
+def test_las_fuentes_que_ofrece_el_front_se_aceptan(mundo, fuente):
+    res = mundo.client.put(f"{API}/config", json={"font_sans": fuente, "color_primario": "#abc"}, headers=mundo.h_admin_a)
+    assert res.status_code == 200 and res.json()["font_sans"] == fuente
+
+
+def test_alta_con_color_invalido_422(mundo):
+    assert mundo.client.post(f"{API}/onboarding", json={**ALTA, "color_primario": "red"}, headers=mundo.h_super).status_code == 422
+
+
+@pytest.mark.parametrize("campo", ["nombre", "subdominio"])
+def test_editar_empresa_con_campo_obligatorio_nulo_422(mundo, campo):
+    assert mundo.client.put(f"{API}/{mundo.tb.id}", json={campo: None}, headers=mundo.h_super).status_code == 422
+    assert mundo.client.put(f"{API}/config", json={campo: None}, headers=mundo.h_admin_a).status_code == 422
+
+
+@pytest.mark.parametrize("valor", ["AGUAS-A", " Aguas-A "])
+def test_superadmin_no_puede_usar_subdominio_ajeno_con_otras_mayusculas(mundo, valor):
+    assert mundo.client.put(f"{API}/{mundo.tb.id}", json={"subdominio": valor}, headers=mundo.h_super).status_code == 400
+
+
+@pytest.mark.parametrize("valor", ["con espacio", "a.b", "-guion", "guion-", "x" * 64, ""])
+def test_cambiar_a_subdominio_invalido_400(mundo, valor):
+    assert mundo.client.put(f"{API}/config", json={"subdominio": valor}, headers=mundo.h_admin_a).status_code == 400
+
+
+def test_empresa_con_subdominio_viejo_invalido_se_puede_seguir_editando(db, mundo):
+    mundo.tb.subdominio = "soda_vieja"
+    db.commit()
+    res = mundo.client.put(f"{API}/{mundo.tb.id}", json={"nombre": "Nuevo", "subdominio": "soda_vieja"}, headers=mundo.h_super)
+    assert res.status_code == 200 and res.json()["subdominio"] == "soda_vieja"
 
 
 # ─── Logo ─────────────────────────────────────────────────────────────────────
@@ -241,4 +279,25 @@ def test_las_migraciones_tienen_una_sola_cabeza():
     from alembic.config import Config
     from alembic.script import ScriptDirectory
     cfg = Config("alembic.ini")
-    assert ScriptDirectory.from_config(cfg).get_heads() == ["f4b8d2e6a913"]
+    assert ScriptDirectory.from_config(cfg).get_heads() == ["b9d4f2a7c610"]
+
+
+@pytest.mark.parametrize("ruta,quien", [("config", "h_admin_a"), (None, "h_super")])
+def test_los_datos_del_logo_no_se_pueden_cambiar_por_api(monkeypatch, db, mundo, ruta, quien):
+    """Subir un logo borra el `logo_public_id` guardado: si se pudiera escribir, apuntaría al de otra empresa."""
+    from app.services import cloudinary_service
+
+    mundo.ta.logo_public_id, mundo.ta.logo_url = "logo-propio", "https://cdn.test/propio.png"
+    db.commit()
+    res = mundo.client.put(
+        f"{API}/{ruta or mundo.ta.id}",
+        json={"logo_public_id": "logo-de-otra-empresa", "logo_url": "https://malo.test/x.png", "nombre": "Aguas A2"},
+        headers=getattr(mundo, quien),
+    )
+    assert res.status_code == 200 and res.json()["nombre"] == "Aguas A2"
+    assert res.json()["logo_url"] == "https://cdn.test/propio.png"
+
+    borrados = []
+    monkeypatch.setattr(cloudinary_service, "subir_logo", lambda f, tid, old: borrados.append(old) or {"logo_url": "https://cdn.test/n.png", "logo_public_id": "n"})
+    assert _subir(mundo, PNG).status_code == 200
+    assert borrados == ["logo-propio"]

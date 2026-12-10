@@ -1,5 +1,5 @@
-from app.core import security
-from app.crud import crud_cliente
+from app.core import security, validadores
+from app.crud import crud_cliente, crud_logistica
 from app.models.cliente import Cliente
 from app.models.logistica import Movimiento
 from app.models.producto import TipoEnvase
@@ -18,7 +18,7 @@ def _enriquecer_envases_cliente(
   if isinstance(cliente.stock_envases, dict):
     for env_id_str, cant in cliente.stock_envases.items():
       cantidad = int(cant or 0)
-      if cantidad <= 0:
+      if cantidad == 0:  # negativo = envases a favor del cliente
         continue
       tipo = mapa_envases.get(str(env_id_str))
       if tipo:
@@ -28,7 +28,7 @@ def _enriquecer_envases_cliente(
             "codigo": tipo.codigo,
             "cantidad": cantidad,
             "valor_reposicion": tipo.valor_reposicion,
-            "subtotal_reposicion": round(cantidad * tipo.valor_reposicion, 2),
+            "subtotal_reposicion": round(max(cantidad, 0) * tipo.valor_reposicion, 2),
         })
   cliente.envases_detalle = detalle
   return cliente
@@ -120,6 +120,10 @@ def actualizar_cliente(
       else None
   )
 
+  nuevo_pin = update_data.pop("pin_acceso", None)
+  if update_data.get("cuit") and update_data["cuit"] != cliente.cuit:
+    update_data["cuit"] = validadores.normalizar_cuit(update_data["cuit"])
+
   if "telefono" in update_data and update_data["telefono"] and usuario:
     nuevo_tel = update_data["telefono"].strip()
     duplicado = (
@@ -135,10 +139,8 @@ def actualizar_cliente(
       raise ValueError("Ya existe otro cliente con ese teléfono")
     usuario.username = nuevo_tel
 
-  if "pin_acceso" in update_data and update_data["pin_acceso"] and usuario:
-    usuario.hashed_password = security.get_password_hash(
-        update_data["pin_acceso"]
-    )
+  if nuevo_pin and usuario:
+    usuario.hashed_password = security.get_password_hash(nuevo_pin)
     usuario.token_version += 1
 
   if "nombre_negocio" in update_data and update_data["nombre_negocio"] and usuario:
@@ -184,6 +186,7 @@ def eliminar_cliente(db: Session, cliente_id: int, tenant_id: int):
       else None
   )
 
+  crud_logistica.quitar_cliente_de_recorridos(db, cliente.id, tenant_id)
   db.delete(cliente)
   if usuario:
     db.delete(usuario)

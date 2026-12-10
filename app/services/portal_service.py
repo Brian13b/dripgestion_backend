@@ -16,9 +16,9 @@ def obtener_datos_mi_cuenta(db: Session, user_id: int, tenant_id: int):
   if isinstance(cliente.stock_envases, dict):
     for env_id_str, cant in cliente.stock_envases.items():
       cantidad = int(cant or 0)
-      if cantidad <= 0:
+      if cantidad == 0:  # negativo = envases a favor del cliente
         continue
-      total_envases += cantidad
+      total_envases += max(cantidad, 0)
       tipo = mapa_envases.get(str(env_id_str))
       if tipo:
         envases_detalle.append({

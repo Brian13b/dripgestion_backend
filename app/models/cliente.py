@@ -1,5 +1,6 @@
 import enum
 from app.db.base import Base
+from app.db.types import Dinero
 from sqlalchemy import Boolean, Column, Enum, Float, ForeignKey, Integer, JSON, String
 from sqlalchemy.orm import relationship
 
@@ -29,8 +30,6 @@ class Cliente(Base):
   latitud = Column(Float, nullable=True)
   longitud = Column(Float, nullable=True)
 
-  pin_acceso = Column(String, default="0000")
-
   # Datos fiscales
   cuit = Column(String(11), nullable=True)
   condicion_iva = Column(
@@ -44,7 +43,7 @@ class Cliente(Base):
   )
 
   # Saldos
-  saldo_dinero = Column(Float, default=0.0)
+  saldo_dinero = Column(Dinero, default=0.0)
   stock_envases = Column(JSON, default={})
 
   # Logística

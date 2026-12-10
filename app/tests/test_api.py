@@ -43,7 +43,8 @@ def test_aislamiento_de_empresa_tenant_requerido():
 
     response = client.get("/api/v1/clientes", headers=headers)
 
-    assert response.status_code == 403
+    # Token inválido: 401 (BUG-12), para que el front cierre sesión.
+    assert response.status_code == 401
 
 def test_flujo_completo_entrega_y_saldo():
     db = SessionLocal()
@@ -88,7 +89,8 @@ def test_flujo_completo_entrega_y_saldo():
         cliente_data = {
             "nombre_negocio": "Kiosco Test Integracion",
             "direccion": "Calle Falsa 123",
-            "telefono": "123456789"
+            "telefono": "123456789",
+            "pin_acceso": "4821"
         }
         res_cliente = client.post("/api/v1/clientes", json=cliente_data)
         assert res_cliente.status_code == 200, f"Fallo crear cliente: {res_cliente.text}"
