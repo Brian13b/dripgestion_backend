@@ -1,4 +1,5 @@
 import enum
+from datetime import datetime
 from typing import Any, Dict, List, Optional
 from app.core import validadores
 from app.models.cliente import CondicionIVA
@@ -103,6 +104,7 @@ class ClienteResponse(ClienteBase):
   stock_envases: Dict[str, Any] = {}
   envases_detalle: List[EnvaseSaldoItem] = []
   orden_visita_default: int
+  ultima_visita: Optional[datetime] = None
   user_id: Optional[int] = Field(default=None, exclude=True)
 
   @computed_field
@@ -113,6 +115,36 @@ class ClienteResponse(ClienteBase):
 
   class Config:
     from_attributes = True
+
+class MovimientoCliente(BaseModel):
+  id: int
+  fecha: datetime
+  resumen_productos: str
+  metodo_pago: str
+  monto_total: float
+  monto_cobrado: float
+  repartidor: Optional[str] = None
+  observacion: Optional[str] = None
+  visita_excepcional: bool = False
+
+
+class UltimoPago(BaseModel):
+  fecha: datetime
+  monto: float
+  metodo_pago: str
+
+
+class ResumenCliente(BaseModel):
+  ultima_visita: Optional[datetime] = None
+  ultimo_pago: Optional[UltimoPago] = None
+  dias_entre_entregas: Optional[int] = None
+
+
+class HistorialClienteResponse(BaseModel):
+  total: int
+  items: List[MovimientoCliente]
+  resumen: ResumenCliente
+
 
 class ClienteListResponse(BaseModel):
   total: int

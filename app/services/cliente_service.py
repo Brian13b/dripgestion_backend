@@ -5,6 +5,7 @@ from app.models.logistica import Movimiento
 from app.models.producto import TipoEnvase
 from app.models.user import User, UserRole
 from app.schemas.cliente import ClienteCreate
+from app.services.historial_cliente_service import anotar_ultima_visita
 from sqlalchemy.orm import Session
 
 class ClienteConHistorialError(ValueError):
@@ -84,6 +85,7 @@ def obtener_clientes_paginados(
 
   for item in items:
     _enriquecer_envases_cliente(item, mapa_envases)
+  anotar_ultima_visita(db, tenant_id, items)
 
   return {"total": total, "items": items}
 
@@ -100,6 +102,7 @@ def obtener_cliente_por_id(db: Session, cliente_id: int, tenant_id: int):
       db.query(TipoEnvase).filter(TipoEnvase.tenant_id == tenant_id).all()
   )
   mapa_envases = {str(e.id): e for e in tipos_envase}
+  anotar_ultima_visita(db, tenant_id, [cliente])
   return _enriquecer_envases_cliente(cliente, mapa_envases)
 
 
@@ -156,6 +159,7 @@ def actualizar_cliente(
       db.query(TipoEnvase).filter(TipoEnvase.tenant_id == tenant_id).all()
   )
   mapa_envases = {str(e.id): e for e in tipos_envase}
+  anotar_ultima_visita(db, tenant_id, [cliente])
   return _enriquecer_envases_cliente(cliente, mapa_envases)
 
 
