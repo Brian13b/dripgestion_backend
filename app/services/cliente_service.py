@@ -1,6 +1,8 @@
 from app.core import security, validadores
 from app.crud import crud_cliente, crud_logistica
 from app.models.cliente import Cliente
+from app.models.equipo import Cargo, Equipo
+from app.models.equipo import Cargo, Equipo
 from app.models.logistica import Movimiento
 from app.models.producto import TipoEnvase
 from app.models.user import User, UserRole
@@ -189,6 +191,15 @@ def eliminar_cliente(db: Session, cliente_id: int, tenant_id: int):
       if cliente.user_id
       else None
   )
+
+  tiene_equipos = (
+      db.query(Equipo.id).filter(Equipo.cliente_id == cliente.id).first() is not None
+      or db.query(Cargo.id).filter(Cargo.cliente_id == cliente.id).first() is not None
+  )
+  if tiene_equipos:
+    raise ClienteConHistorialError(
+        "No se puede eliminar: el cliente tiene dispensers asignados o cuotas de alquiler."
+    )
 
   crud_logistica.quitar_cliente_de_recorridos(db, cliente.id, tenant_id)
   db.delete(cliente)

@@ -120,7 +120,9 @@ class MovimientoCliente(BaseModel):
   id: int
   fecha: datetime
   resumen_productos: str
-  metodo_pago: str
+  tipo: str = "movimiento"
+  anulado: bool = False
+  metodo_pago: Optional[str] = None
   monto_total: float
   monto_cobrado: float
   repartidor: Optional[str] = None

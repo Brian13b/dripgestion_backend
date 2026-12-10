@@ -2,7 +2,7 @@ from logging.config import fileConfig
 from alembic import context
 from app.db.base import Base
 from app.db.session import engine
-from app.models import cliente, logistica, producto, tenant, user
+from app.models import cliente, equipo, logistica, producto, tenant, user
 
 config = context.config
 
