@@ -31,17 +31,15 @@ app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_middleware(SlowAPIMiddleware)
 
+# Solo orígenes exactos (BUG-24): un comodín sobre un dominio compartido como
+# vercel.app dejaría entrar a sitios ajenos. Cada empresa se agrega a ALLOWED_ORIGINS.
 origenes_permitidos = [
-    o.strip() for o in settings.ALLOWED_ORIGINS.split(",") if o.strip()
+    o.strip().rstrip("/") for o in settings.ALLOWED_ORIGINS.split(",") if o.strip()
 ]
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origenes_permitidos,
-    allow_origin_regex=(
-        r"^https://([a-zA-Z0-9-]+\.)?(vercel\.app|dripgestion\.com)$"
-    ),
-    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )

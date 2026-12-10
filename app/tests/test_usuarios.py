@@ -183,3 +183,23 @@ def test_admin_puede_desactivar_a_otro_admin(db, mundo):
     otro = crear_usuario(db, mundo.ta.id, "admin_a2", UserRole.ADMIN)
     res = mundo.client.put(f"{API}/users/{otro.id}", json={"is_active": False}, headers=mundo.h_admin_a)
     assert res.status_code == 200 and res.json()["is_active"] is False
+
+
+# ─── Política de contraseña (BUG-13) ──────────────────────────────────────────
+def test_alta_y_reset_exigen_entre_8_y_72_caracteres(mundo):
+    for clave in ("1234567", "        ", "a" * 73, "ñ" * 40):
+        nuevo = {"username": "chofer_x", "password": clave, "role": "repartidor"}
+        assert mundo.client.post(f"{API}/users", json=nuevo, headers=mundo.h_admin_a).status_code == 422, clave
+        res = mundo.client.put(f"{API}/users/{mundo.rep_a.id}", json={"password": clave}, headers=mundo.h_admin_a)
+        assert res.status_code == 422, clave
+
+
+def test_password_de_8_caracteres_es_valida(mundo):
+    nuevo = {"username": "chofer_x", "password": "12345678", "role": "repartidor"}
+    assert mundo.client.post(f"{API}/users", json=nuevo, headers=mundo.h_admin_a).status_code == 200
+
+
+def test_editar_con_password_vacia_no_la_cambia(mundo):
+    res = mundo.client.put(f"{API}/users/{mundo.rep_a.id}", json={"full_name": "Otro", "password": ""}, headers=mundo.h_admin_a)
+    assert res.status_code == 200
+    login(mundo.client, "rep_a", mundo.ta.id)

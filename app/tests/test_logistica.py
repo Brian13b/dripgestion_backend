@@ -6,7 +6,7 @@ from datetime import date
 
 from app.models.cliente import Cliente
 from app.models.logistica import Movimiento
-from app.tests.conftest import (bug, detalle_para_total, crear_cliente_db, crear_envase, crear_producto, crear_recorrido_db, login)
+from app.tests.conftest import (detalle_para_total, crear_cliente_db, crear_envase, crear_producto, crear_recorrido_db, login)
 
 API = "/api/v1/logistica"
 
@@ -84,11 +84,12 @@ def test_eliminar_recorrido_sin_historial(db, mundo):
     assert mundo.client.delete(f"{API}/recorridos/{ruta.id}", headers=mundo.h_admin_a).status_code == 200
 
 
-@bug("BUG-16", "eliminar un recorrido que tiene movimientos viola la FK: 500")
-def test_eliminar_recorrido_con_movimientos_no_rompe(db, mundo):
+def test_eliminar_recorrido_con_movimientos_409(db, mundo):
     ruta = crear_recorrido_db(db, mundo.ta.id, "R", [mundo.cli_a.id], mundo.rep_a.id)
     mundo.client.post(f"{API}/movimientos", json=mov(mundo.cli_a.id, 100, 100, recorrido_id=ruta.id), headers=mundo.h_rep_a)
-    assert mundo.client.delete(f"{API}/recorridos/{ruta.id}", headers=mundo.h_admin_a).status_code in (200, 400, 409)
+    res = mundo.client.delete(f"{API}/recorridos/{ruta.id}", headers=mundo.h_admin_a)
+    assert res.status_code == 409 and "entregas" in res.json()["detail"]
+    assert [r["id"] for r in mundo.client.get(f"{API}/recorridos", headers=mundo.h_admin_a).json()].count(ruta.id) == 1
 
 
 def test_se_puede_desasignar_repartidor(db, mundo):

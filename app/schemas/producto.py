@@ -1,6 +1,18 @@
-from typing import Optional
+from typing import Annotated, Optional
 from app.models.producto import UnidadMedida
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, StringConstraints, field_validator
+
+# Reglas de lo que ENTRA (BUG-15). Los schemas de respuesta no las usan, para que un
+# dato viejo que no las cumpla se pueda seguir leyendo y corrigiendo.
+Texto = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+Importe = Annotated[float, Field(ge=0, allow_inf_nan=False)]
+
+
+def _no_nulo(cls, v):
+  """Se pueden omitir, pero no enviar en null."""
+  if v is None:
+    raise ValueError("No puede ser nulo")
+  return v
 
 # --- TIPOS DE ENVASE ---
 class TipoEnvaseBase(BaseModel):
@@ -10,12 +22,16 @@ class TipoEnvaseBase(BaseModel):
   activo: bool = True
 
 class TipoEnvaseCreate(TipoEnvaseBase):
-  pass
+  nombre: Texto
+  codigo: Texto
+  valor_reposicion: Importe = 0.0
 
 class TipoEnvaseUpdate(BaseModel):
-  nombre: Optional[str] = None
-  valor_reposicion: Optional[float] = None
+  nombre: Optional[Texto] = None
+  valor_reposicion: Optional[Importe] = None
   activo: Optional[bool] = None
+
+  _no_nulos = field_validator("nombre", "valor_reposicion", "activo", mode="before")(_no_nulo)
 
 class TipoEnvaseResponse(TipoEnvaseBase):
   id: int
@@ -35,16 +51,22 @@ class ProductoBase(BaseModel):
   tipo_envase_id: Optional[int] = None
 
 class ProductoCreate(ProductoBase):
-  pass
+  nombre: Texto
+  codigo: Texto
+  precio_actual: Importe
 
 class ProductoUpdate(BaseModel):
-  nombre: Optional[str] = None
-  codigo: Optional[str] = None
-  precio_actual: Optional[float] = None
+  nombre: Optional[Texto] = None
+  codigo: Optional[Texto] = None
+  precio_actual: Optional[Importe] = None
   activo: Optional[bool] = None
   unidad_medida: Optional[UnidadMedida] = None
   es_retornable: Optional[bool] = None
   tipo_envase_id: Optional[int] = None
+
+  _no_nulos = field_validator(
+      "nombre", "codigo", "precio_actual", "activo", "unidad_medida", "es_retornable", mode="before"
+  )(_no_nulo)
 
 class ProductoResponse(ProductoBase):
   id: int

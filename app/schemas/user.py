@@ -1,5 +1,6 @@
 from pydantic import BaseModel, ConfigDict, field_validator
 from typing import Optional
+from app.core import validadores
 from app.models.user import UserRole
 
 class UserBase(BaseModel):
@@ -14,6 +15,11 @@ class UserCreate(UserBase):
     tenant_id: Optional[int] = None
     role: UserRole = UserRole.REPARTIDOR
 
+    @field_validator("password")
+    @classmethod
+    def _password(cls, v):
+        return validadores.validar_password(v)
+
 class UserUpdate(BaseModel):
     username: Optional[str] = None
     full_name: Optional[str] = None
@@ -22,6 +28,12 @@ class UserUpdate(BaseModel):
     password: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+    @field_validator("password")
+    @classmethod
+    def _password(cls, v):
+        # Vacía o nula significa "no cambiarla".
+        return validadores.validar_password(v) if v else v
 
     @field_validator("username", "role", "is_active", mode="before")
     @classmethod
@@ -45,3 +57,8 @@ class UserResponse(BaseModel):
 class PasswordUpdate(BaseModel):
     current_password: str
     new_password: str
+
+    @field_validator("new_password")
+    @classmethod
+    def _password(cls, v):
+        return validadores.validar_password(v)

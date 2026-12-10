@@ -1,5 +1,5 @@
 """Catálogo: tipos de envase y productos (precios, retornables)."""
-from app.tests.conftest import bug, crear_envase, crear_producto
+from app.tests.conftest import crear_envase, crear_producto
 
 API = "/api/v1/productos"
 
@@ -111,28 +111,45 @@ def test_campos_obligatorios_422(mundo):
     assert mundo.client.post(API, json={"nombre": "Sin código"}, headers=mundo.h_admin_a).status_code == 422
 
 
-# ─── Bugs de validación ───────────────────────────────────────────────────────
-@bug("BUG-15", "se aceptan precios negativos")
+# ─── Validaciones (BUG-15) ───────────────────────────────────────────────────────
 def test_precio_negativo_se_rechaza(mundo):
     body = {"nombre": "Raro", "codigo": "NEG", "precio_actual": -500}
     assert mundo.client.post(API, json=body, headers=mundo.h_admin_a).status_code in (400, 422)
 
 
-@bug("BUG-15", "se acepta un valor de reposición negativo en los envases")
 def test_valor_reposicion_negativo_se_rechaza(mundo):
     body = {"nombre": "Raro", "codigo": "RAR", "valor_reposicion": -10}
     assert mundo.client.post(f"{API}/tipos-envase", json=body, headers=mundo.h_admin_a).status_code in (400, 422)
 
 
-@bug("BUG-15", "se aceptan nombres y códigos vacíos o solo espacios")
 def test_nombre_vacio_se_rechaza(mundo):
     body = {"nombre": "   ", "codigo": "   ", "precio_actual": 10}
     assert mundo.client.post(API, json=body, headers=mundo.h_admin_a).status_code in (400, 422)
 
 
-@bug("BUG-15", "un producto inactivo puede seguir entregándose (no se valida 'activo' en la entrega)")
 def test_no_se_puede_entregar_un_producto_inactivo(db, mundo):
     mundo.client.put(f"{API}/{mundo.soda_a.id}/toggle", headers=mundo.h_admin_a)
     mov = {"cliente_id": mundo.cli_a.id, "detalles": {str(mundo.soda_a.id): {"entregado": 1}}, "monto_total": 800, "monto_cobrado": 800, "metodo_pago": "efectivo"}
     res = mundo.client.post("/api/v1/logistica/movimientos", json=mov, headers=mundo.h_admin_a)
     assert res.status_code == 400
+
+
+def test_actualizar_con_valores_invalidos_o_nulos_422(mundo):
+    url = f"{API}/{mundo.soda_a.id}"
+    for body in ({"precio_actual": -1}, {"nombre": "  "}, {"codigo": ""}, {"nombre": None}, {"precio_actual": None}, {"activo": None}):
+        assert mundo.client.put(url, json=body, headers=mundo.h_admin_a).status_code == 422, body
+    url_envase = f"{API}/tipos-envase/{mundo.envase_a.id}"
+    for body in ({"valor_reposicion": -1}, {"nombre": " "}, {"nombre": None}, {"valor_reposicion": None}):
+        assert mundo.client.put(url_envase, json=body, headers=mundo.h_admin_a).status_code == 422, body
+
+
+def test_precio_cero_es_valido(mundo):
+    body = {"nombre": "Muestra", "codigo": "MUE", "precio_actual": 0}
+    assert mundo.client.post(API, json=body, headers=mundo.h_admin_a).status_code == 200
+
+
+def test_se_puede_devolver_un_envase_de_un_producto_inactivo(mundo):
+    mundo.client.put(f"{API}/{mundo.soda_a.id}/toggle", headers=mundo.h_admin_a)
+    mov = {"cliente_id": mundo.cli_a.id, "detalles": {str(mundo.soda_a.id): {"entregado": 0, "devuelto": 1}}, "monto_total": 0, "monto_cobrado": 0, "metodo_pago": "efectivo"}
+    res = mundo.client.post("/api/v1/logistica/movimientos", json=mov, headers=mundo.h_admin_a)
+    assert res.status_code == 200

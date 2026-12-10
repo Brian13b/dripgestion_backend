@@ -55,3 +55,12 @@ def normalizar_cuit(valor: str) -> str:
   if verificador != int(cuit[10]):
     raise ValueError("CUIT inválido: el dígito verificador no coincide")
   return cuit
+
+
+def validar_password(valor: str) -> str:
+  """BUG-13. El tope es el de bcrypt, que solo mira los primeros 72 bytes."""
+  if len(valor) < 8 or not valor.strip():
+    raise ValueError("La contraseña debe tener al menos 8 caracteres")
+  if len(valor.encode("utf-8")) > 72:
+    raise ValueError("La contraseña es demasiado larga (máximo 72 caracteres)")
+  return valor

@@ -196,6 +196,10 @@ def registrar_entrega(
         entregado = int(cant)
         devuelto = 0
 
+      # Un producto dado de baja no se entrega, pero sus envases se pueden devolver.
+      if entregado > 0 and not producto.activo:
+        raise ValueError(f"El producto {producto.nombre} está inactivo y no se puede entregar")
+
       subtotal_catalogo += (producto.precio_actual or 0.0) * entregado
 
       # Solo los productos retornables con tipo_envase_id modifican el saldo de envases

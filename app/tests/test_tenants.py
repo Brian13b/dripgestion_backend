@@ -102,7 +102,6 @@ def test_alta_con_subdominio_invalido_se_rechaza(mundo):
     assert res.status_code in (400, 422)
 
 
-@bug("BUG-13", "la contraseña inicial del admin no tiene validación de largo/complejidad")
 def test_alta_con_password_debil_se_rechaza(mundo):
     res = mundo.client.post(f"{API}/onboarding", json={**ALTA, "admin_password": "1"}, headers=mundo.h_super)
     assert res.status_code in (400, 422)

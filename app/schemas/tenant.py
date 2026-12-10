@@ -99,6 +99,11 @@ class TenantOnboardingCreate(BaseModel):
   def _color(cls, v):
     return v if v is None else validadores.validar_color(v)
 
+  @field_validator("admin_password")
+  @classmethod
+  def _password(cls, v):
+    return validadores.validar_password(v)
+
 class TenantResponse(TenantBase):
     id: int
     is_active: bool

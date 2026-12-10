@@ -76,7 +76,10 @@ def delete_recorrido(recorrido_id: int, db: Session = Depends(get_db), current_a
     recorrido = crud_logistica.get_recorrido(db, recorrido_id, current_admin.tenant_id)
     if not recorrido:
         raise HTTPException(status_code=404, detail="Recorrido no encontrado")
-    crud_logistica.delete_recorrido(db, recorrido)
+    try:
+        crud_logistica.delete_recorrido(db, recorrido)
+    except Conflicto as e:
+        raise HTTPException(status_code=409, detail=str(e))
     return {"message": "Recorrido eliminado exitosamente"}
 
 @router.post("/movimientos")

@@ -137,7 +137,6 @@ def test_cambio_de_password_con_actual_incorrecta_400(mundo):
     assert res.status_code == 400
 
 
-@bug("BUG-13", "no hay política mínima de contraseña: se acepta '1'")
 def test_password_nueva_demasiado_corta_se_rechaza(mundo):
     res = mundo.client.put(
         "/api/v1/auth/password",

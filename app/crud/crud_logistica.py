@@ -6,6 +6,7 @@ from app.core.timezone import rango_dia, rango_mes
 from app.models import logistica, cliente
 from app.models.user import User, UserRole
 from app.models.logistica import Recorrido
+from app.services.errores import Conflicto
 
 def get_recorrido(db: Session, recorrido_id: int, tenant_id: int):
     return db.query(logistica.Recorrido).filter(
@@ -82,6 +83,12 @@ def update_recorrido_repartidor(db: Session, recorrido: Recorrido, repartidor_id
 
 
 def delete_recorrido(db: Session, recorrido: logistica.Recorrido):
+    # Los movimientos son historial de caja: la ruta que los tiene no se borra (BUG-16).
+    tiene_movimientos = db.query(logistica.Movimiento.id).filter(
+        logistica.Movimiento.recorrido_id == recorrido.id
+    ).first()
+    if tiene_movimientos:
+        raise Conflicto("No se puede eliminar: la ruta tiene entregas registradas y el historial se conserva")
     db.delete(recorrido)
     db.commit()
 
