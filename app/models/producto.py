@@ -1,6 +1,7 @@
 import enum
 from app.db.base import Base
-from sqlalchemy import Boolean, Column, Float, ForeignKey, Integer, String
+from app.db.types import Dinero
+from sqlalchemy import Boolean, Column, ForeignKey, Integer, String
 from sqlalchemy.orm import relationship
 
 class UnidadMedida(str, enum.Enum):
@@ -18,7 +19,7 @@ class TipoEnvase(Base):
   tenant_id = Column(Integer, index=True, nullable=False)
   nombre = Column(String, nullable=False)
   codigo = Column(String, index=True, nullable=False)
-  valor_reposicion = Column(Float, default=0.0)
+  valor_reposicion = Column(Dinero, default=0.0)
   activo = Column(Boolean, default=True)
 
   productos = relationship("Producto", back_populates="tipo_envase")
@@ -31,7 +32,7 @@ class Producto(Base):
   tenant_id = Column(Integer, index=True, nullable=False)
   nombre = Column(String, index=True, nullable=False)
   codigo = Column(String, index=True, nullable=False)
-  precio_actual = Column(Float, default=0.0)
+  precio_actual = Column(Dinero, default=0.0)
   activo = Column(Boolean, default=True)
 
   unidad_medida = Column(String, default=UnidadMedida.UNIDAD.value, nullable=False)

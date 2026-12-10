@@ -41,6 +41,7 @@ fallo ("XPASS strict") para que se quite el decorador.
 | `test_tenants.py` | Info pública, alta de empresa + admin, suspensión/reactivación (cierra sesiones), branding, subida de logo (formato, tamaño, permisos, falla de Cloudinary mockeada). |
 | `test_salud_y_seguridad.py` | `/`, `/health`, OpenAPI, CORS, superadmin inicial. |
 | `test_errores_internos.py` | Los fallos internos no exponen su texto al cliente y quedan en el log. |
+| `test_dinero.py` | Columnas de dinero en `Numeric(12,2)` e importes fuera de rango. |
 | `test_zona_horaria.py` | Día de caja en hora local (corte a las 00:00 de Argentina), fin de mes y de año nocturnos, "hoy" del negocio, hora y fecha mostradas en historial y portal. |
 | `test_idempotencia_concurrencia.py` | Reintentos con `Idempotency-Key` (entregas y pagos), conflicto entre clientes, aislamiento por empresa, peticiones simultáneas con la misma clave, bloqueo de fila (`FOR UPDATE`) y prueba de carga contable (solo PostgreSQL). |
 | `test_turnos.py` | Calendario operativo: alta con 1–3 repartidores y un conductor, validaciones, choques de horario, programación en lote (3 meses), omisiones, deshacer, aislamiento por empresa, permisos y operación habilitada por el turno de hoy. |
@@ -49,7 +50,7 @@ fallo ("XPASS strict") para que se quite el decorador.
 ## Limitaciones
 - SQLite no tiene bloqueo de fila: la prueba de carga paralela se saltea ahí (`skipped`) y solo corre con
   `TEST_DATABASE_URL`. El bloqueo se verifica igualmente compilando la consulta para PostgreSQL.
-- Última corrida contra PostgreSQL real (16, Docker, 2/12/2026): 372 passed, 11 xfailed, 0 fallos, 0 saltados.
+- Última corrida contra PostgreSQL real (16, Docker, 10/12/2026): 421 passed, 1 xfailed, 0 fallos, 0 saltados.
   Para repetirla con un contenedor descartable:
 
 ```powershell

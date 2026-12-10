@@ -131,3 +131,22 @@ def test_portal_tras_eliminar_al_cliente_el_acceso_deja_de_funcionar(db, mundo):
     h = login(mundo.client, "2615550097", mundo.ta.id, password="1234")
     assert mundo.client.delete(f"{API}/clientes/{cli.id}", headers=mundo.h_admin_a).status_code == 200
     assert mundo.client.get(f"{API}/portal/mi-cuenta", headers=h).status_code in (401, 403, 404)
+
+
+# ─── Envases a favor (riesgo 4) ───────────────────────────────────────────────
+def test_envases_a_favor_se_ven_en_el_portal_pero_no_descuentan_el_total(db, mundo):
+    otro = crear_envase(db, mundo.ta.id, "SIF", "Sifón")
+    crear_cliente_db(db, mundo.ta.id, "Mixto", "2615550098", stock={str(mundo.envase_a.id): 3, str(otro.id): -2})
+    h = login(mundo.client, "2615550098", mundo.ta.id, password="1234")
+    cuenta = mundo.client.get(f"{API}/portal/mi-cuenta", headers=h).json()
+    assert cuenta["total_envases"] == 3
+    assert sorted(e["cantidad"] for e in cuenta["envases_detalle"]) == [-2, 3]
+
+
+def test_envases_a_favor_no_restan_envases_en_la_calle(db, mundo):
+    clave = str(mundo.envase_a.id)
+    crear_cliente_db(db, mundo.ta.id, "Debe", "2615550099", stock={clave: 3})
+    crear_cliente_db(db, mundo.ta.id, "A favor", "2615550100", stock={clave: -2})
+    data = dash(mundo).json()
+    assert data["kpis"]["total_envases"] == 3
+    assert [e["cantidad"] for e in data["envases_por_tipo"]] == [3]

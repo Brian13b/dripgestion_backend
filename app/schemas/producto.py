@@ -1,11 +1,12 @@
 from typing import Annotated, Optional
+from app.db.types import DINERO_MAXIMO
 from app.models.producto import UnidadMedida
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 # Reglas de lo que ENTRA (BUG-15). Los schemas de respuesta no las usan, para que un
 # dato viejo que no las cumpla se pueda seguir leyendo y corrigiendo.
 Texto = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
-Importe = Annotated[float, Field(ge=0, allow_inf_nan=False)]
+Importe = Annotated[float, Field(ge=0, le=DINERO_MAXIMO, allow_inf_nan=False)]
 
 
 def _no_nulo(cls, v):

@@ -18,7 +18,7 @@ def _enriquecer_envases_cliente(
   if isinstance(cliente.stock_envases, dict):
     for env_id_str, cant in cliente.stock_envases.items():
       cantidad = int(cant or 0)
-      if cantidad <= 0:
+      if cantidad == 0:  # negativo = envases a favor del cliente
         continue
       tipo = mapa_envases.get(str(env_id_str))
       if tipo:
@@ -28,7 +28,7 @@ def _enriquecer_envases_cliente(
             "codigo": tipo.codigo,
             "cantidad": cantidad,
             "valor_reposicion": tipo.valor_reposicion,
-            "subtotal_reposicion": round(cantidad * tipo.valor_reposicion, 2),
+            "subtotal_reposicion": round(max(cantidad, 0) * tipo.valor_reposicion, 2),
         })
   cliente.envases_detalle = detalle
   return cliente

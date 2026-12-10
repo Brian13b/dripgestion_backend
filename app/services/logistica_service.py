@@ -213,8 +213,9 @@ def registrar_entrega(
       if clave_envase not in stock_actualizado:
         stock_actualizado[clave_envase] = 0
 
-      nuevo_saldo_envase = stock_actualizado[clave_envase] + (entregado - devuelto)
-      stock_actualizado[clave_envase] = max(0, nuevo_saldo_envase)
+      # Puede quedar negativo (devolvió más de lo registrado): no se recorta para que
+      # el saldo siempre coincida con los movimientos (riesgo 4).
+      stock_actualizado[clave_envase] += entregado - devuelto
 
     # El total nunca puede superar el valor de lo entregado según el catálogo
     # (sí puede ser menor: descuentos). BUG-18: con el detalle vacío el respaldo es 0,
@@ -241,7 +242,7 @@ def registrar_entrega(
         if clave_envase not in envases_validos:
           raise ValueError(f"Tipo de envase ID {envase_id} no válido")
         actual = stock_actualizado.get(clave_envase, 0)
-        stock_actualizado[clave_envase] = max(0, actual - int(cant_devuelta))
+        stock_actualizado[clave_envase] = actual - int(cant_devuelta)
 
     cliente.stock_envases = stock_actualizado
 

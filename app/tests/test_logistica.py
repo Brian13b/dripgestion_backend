@@ -189,13 +189,22 @@ def test_cantidad_no_numerica_422(mundo):
     assert mundo.client.post(f"{API}/movimientos", json=mov(mundo.cli_a.id, 1, 1, detalles=det), headers=mundo.h_admin_a).status_code == 422
 
 
-def test_el_saldo_de_envases_no_baja_de_cero_comportamiento_actual(db, mundo):
-    """Caracterización: devolver más de lo que debe deja 0 (se pierde el excedente)."""
+def test_devolver_mas_de_lo_prestado_deja_saldo_negativo(db, mundo):
+    """Riesgo 4: no se recorta, así el saldo siempre coincide con los movimientos."""
     clave = str(mundo.envase_a.id)
     cli = crear_cliente_db(db, mundo.ta.id, "Poco", "2615550053", stock={clave: 1})
-    body = mov(cli.id, 0, 0, devoluciones_envases={clave: 5})
-    mundo.client.post(f"{API}/movimientos", json=body, headers=mundo.h_admin_a)
-    assert estado(db, cli.id)[1] == {clave: 0}
+    mundo.client.post(f"{API}/movimientos", json=mov(cli.id, 0, 0, devoluciones_envases={clave: 5}), headers=mundo.h_admin_a)
+    assert estado(db, cli.id)[1] == {clave: -4}
+    det = {str(mundo.agua_a.id): {"entregado": 1, "devuelto": 3}}
+    mundo.client.post(f"{API}/movimientos", json=mov(cli.id, 0, 0, detalles=det), headers=mundo.h_admin_a)
+    assert estado(db, cli.id)[1] == {clave: -6}
+
+
+def test_el_cliente_muestra_los_envases_a_favor(db, mundo):
+    clave = str(mundo.envase_a.id)
+    cli = crear_cliente_db(db, mundo.ta.id, "A favor", "2615550054", stock={clave: -2})
+    detalle = mundo.client.get(f"/api/v1/clientes/{cli.id}", headers=mundo.h_admin_a).json()["envases_detalle"]
+    assert [(e["cantidad"], e["subtotal_reposicion"]) for e in detalle] == [(-2, 0)]
 
 
 # ─── Permisos del repartidor en la entrega ────────────────────────────────────

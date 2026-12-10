@@ -279,7 +279,7 @@ def test_las_migraciones_tienen_una_sola_cabeza():
     from alembic.config import Config
     from alembic.script import ScriptDirectory
     cfg = Config("alembic.ini")
-    assert ScriptDirectory.from_config(cfg).get_heads() == ["a8c4e1f6b203"]
+    assert ScriptDirectory.from_config(cfg).get_heads() == ["b9d4f2a7c610"]
 
 
 @pytest.mark.parametrize("ruta,quien", [("config", "h_admin_a"), (None, "h_super")])
