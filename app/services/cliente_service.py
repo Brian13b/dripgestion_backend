@@ -198,7 +198,7 @@ def eliminar_cliente(db: Session, cliente_id: int, tenant_id: int):
   )
   if tiene_equipos:
     raise ClienteConHistorialError(
-        "No se puede eliminar: el cliente tiene dispensers asignados o cuotas de alquiler."
+        "No se puede eliminar: el cliente tiene equipos asignados o cuotas de alquiler."
     )
 
   crud_logistica.quitar_cliente_de_recorridos(db, cliente.id, tenant_id)

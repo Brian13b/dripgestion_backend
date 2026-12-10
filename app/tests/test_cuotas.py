@@ -192,3 +192,17 @@ def test_cuotas_permisos_y_aislamiento(mundo):
     assert _anular(mundo, cargo.id, headers=mundo.h_rep_a).status_code == 403
     assert _anular(mundo, cargo.id, headers=mundo.h_admin_b).status_code == 404
     assert _saldo(mundo) == 4000
+
+
+def test_la_cuota_dice_que_es_lo_alquilado(mundo):
+    equipo = mundo.client.post(
+        f"{API}/equipos", json={"codigo": "h-001", "descripcion": "Heladera"}, headers=mundo.h_admin_a
+    ).json()
+    mundo.client.post(
+        f"{API}/equipos/{equipo['id']}/asignar",
+        json={"cliente_id": mundo.cli_a.id, "cuota": 7000},
+        headers=mundo.h_admin_a,
+    )
+    _generar(mundo, [equipo["id"]])
+
+    assert _historial(mundo)["items"][0]["resumen_productos"] == "Alquiler diciembre · Heladera (H-001)"

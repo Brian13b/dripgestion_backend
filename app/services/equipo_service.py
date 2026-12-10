@@ -1,4 +1,4 @@
-"""Dispensers: inventario, asignación a clientes y cuotas mensuales."""
+"""Equipos en alquiler o préstamo: inventario, asignación a clientes y cuotas mensuales."""
 from typing import Optional
 
 from sqlalchemy.exc import IntegrityError
@@ -28,7 +28,7 @@ def _equipo(db: Session, equipo_id: int, tenant_id: int) -> Equipo:
         .first()
     )
     if not equipo:
-        raise EquipoNoEncontrado("Dispenser no encontrado")
+        raise EquipoNoEncontrado("Equipo no encontrado")
     return equipo
 
 
@@ -46,7 +46,7 @@ def _guardar(db: Session, equipo: Equipo) -> Equipo:
         db.commit()
     except IntegrityError:
         db.rollback()
-        raise ValueError("Ya existe un dispenser con ese código")
+        raise ValueError("Ya existe un equipo con ese código")
     db.refresh(equipo)
     return _con_cliente(db, equipo)
 
@@ -82,7 +82,7 @@ def actualizar(db: Session, equipo_id: int, datos: EquipoDatos, tenant_id: int) 
 def asignar(db: Session, equipo_id: int, datos: EquipoAsignar, tenant_id: int) -> Equipo:
     equipo = _equipo(db, equipo_id, tenant_id)
     if equipo.estado != EstadoEquipo.DEPOSITO:
-        raise ValueError("Solo se puede asignar un dispenser que está en depósito")
+        raise ValueError("Solo se puede asignar un equipo que está en depósito")
     if not _query_cliente_bloqueado(db, datos.cliente_id, tenant_id).first():
         raise EquipoNoEncontrado("Cliente no encontrado")
     equipo.estado = EstadoEquipo.CLIENTE

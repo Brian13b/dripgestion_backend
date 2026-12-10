@@ -1,4 +1,4 @@
-"""Dispensers alquilados o en comodato, y las cuotas que generan."""
+"""Equipos alquilados o prestados (dispensers, heladeras, choperas), y las cuotas que generan."""
 import enum
 
 from sqlalchemy import Boolean, Column, Date, DateTime, Enum, ForeignKey, Integer, String, UniqueConstraint, false
@@ -29,7 +29,7 @@ class Equipo(Base):
         default=EstadoEquipo.DEPOSITO,
     )
     cliente_id = Column(Integer, ForeignKey("clientes.id"), nullable=True, index=True)
-    cuota = Column(Dinero, nullable=False, default=0.0)  # 0 = comodato
+    cuota = Column(Dinero, nullable=False, default=0.0)  # 0 = prestado
     asignado_desde = Column(Date, nullable=True)
     notas = Column(String(300), nullable=True)
 
