@@ -40,6 +40,7 @@ fallo ("XPASS strict") para que se quite el decorador.
 | `test_dashboard_portal.py` | KPIs, envases por tipo, métodos de pago, rendimiento por recorrido, comparativo de meses; portal del cliente (saldo, envases, últimos movimientos). |
 | `test_tenants.py` | Info pública, alta de empresa + admin, suspensión/reactivación (cierra sesiones), branding, subida de logo (formato, tamaño, permisos, falla de Cloudinary mockeada). |
 | `test_salud_y_seguridad.py` | `/`, `/health`, OpenAPI, CORS, superadmin inicial. |
+| `test_errores_internos.py` | Los fallos internos no exponen su texto al cliente y quedan en el log. |
 | `test_zona_horaria.py` | Día de caja en hora local (corte a las 00:00 de Argentina), fin de mes y de año nocturnos, "hoy" del negocio, hora y fecha mostradas en historial y portal. |
 | `test_idempotencia_concurrencia.py` | Reintentos con `Idempotency-Key` (entregas y pagos), conflicto entre clientes, aislamiento por empresa, peticiones simultáneas con la misma clave, bloqueo de fila (`FOR UPDATE`) y prueba de carga contable (solo PostgreSQL). |
 | `test_turnos.py` | Calendario operativo: alta con 1–3 repartidores y un conductor, validaciones, choques de horario, programación en lote (3 meses), omisiones, deshacer, aislamiento por empresa, permisos y operación habilitada por el turno de hoy. |

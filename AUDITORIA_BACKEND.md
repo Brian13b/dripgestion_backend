@@ -34,6 +34,8 @@ Buscar el ID con `pytest -k` no sirve (va en la razón del xfail); usar `pytest 
 | BUG-15 | Corregido (10/12/2026) | Precio y valor de reposición ≥ 0; nombre y código no vacíos; `null` explícito al editar da 422. Un producto inactivo no se puede entregar (400), pero sus envases sí se pueden devolver. |
 | BUG-16 | Corregido (10/12/2026) | Eliminar una ruta con movimientos responde 409 y conserva todo (sin archivado: la ruta queda en la lista). Desasignar chofer ya aceptaba `repartidor_id: null`. |
 | BUG-24 | Corregido (10/12/2026), **requiere configuración** | CORS solo con los orígenes exactos de `ALLOWED_ORIGINS` y sin credenciales. Cada empresa (`https://empresa.vercel.app`) tiene que estar en la variable. Al comprar `dripgestion.com`, sus subdominios necesitarán un patrón propio. |
+| BUG-22 | Corregido (10/12/2026) | `mes_a`/`mes_b` fuera de 1–12 y `anio_a`/`anio_b` fuera de 2000–2100 dan 422. |
+| Errores internos expuestos | Corregido (10/12/2026) | Entregas, pagos manuales, `/dashboard/resumen` y `/health` responden un mensaje genérico; el detalle y el traceback quedan en el log. Un fallo inesperado al guardar ahora es **500** (antes 400). |
 El resto de los hallazgos sigue abierto.
 
 ## Detectado al corregir BUG-05 a 11 (2/12/2026, abierto)

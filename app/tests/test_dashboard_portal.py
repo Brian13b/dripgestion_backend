@@ -1,5 +1,7 @@
 """Dashboard de métricas (admin) y portal del cliente."""
-from app.tests.conftest import bug, detalle_para_total, crear_cliente_db, crear_envase, crear_recorrido_db, login
+import pytest
+
+from app.tests.conftest import detalle_para_total, crear_cliente_db, crear_envase, crear_recorrido_db, login
 
 API = "/api/v1"
 
@@ -72,14 +74,22 @@ def test_dashboard_requiere_admin(mundo):
     assert mundo.client.get(f"{API}/dashboard/resumen").status_code == 401
 
 
-@bug("BUG-22", "mes fuera de rango (13) provoca IndexError -> 500 con el texto interno del error")
 def test_dashboard_mes_invalido_se_rechaza(mundo):
     assert dash(mundo, "?mes_a=13&anio_a=2026").status_code in (400, 422)
 
 
-@bug("BUG-22", "mes_a=-1 o años absurdos se toman como válidos (mes negativo indexa la lista desde el final)")
 def test_dashboard_mes_negativo_se_rechaza(mundo):
     assert dash(mundo, "?mes_a=-1&anio_a=2026").status_code in (400, 422)
+
+
+@pytest.mark.parametrize("query", ["?mes_a=0", "?mes_b=13&anio_b=2026", "?mes_b=-1&anio_b=2026", "?anio_a=0", "?anio_a=99999", "?mes_b=3&anio_b=1899"])
+def test_dashboard_periodo_fuera_de_rango_422(mundo, query):
+    assert dash(mundo, query).status_code == 422
+
+
+def test_dashboard_acepta_mes_con_cero_a_la_izquierda(mundo):
+    # Así lo manda el front (input type="month").
+    assert dash(mundo, "?mes_a=03&anio_a=2026").json()["labels"]["mes_a"] == "Mar 2026"
 
 
 # ─── Portal del cliente ───────────────────────────────────────────────────────

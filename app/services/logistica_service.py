@@ -1,3 +1,4 @@
+import logging
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Optional
@@ -7,13 +8,15 @@ from app.models.cliente import Cliente
 from app.models.logistica import Recorrido
 from app.models.producto import Producto, TipoEnvase
 from app.models.user import UserRole
-from app.services.errores import NoEncontrado, PermisoDenegado  # noqa: F401  (re-exportados)
+from app.services.errores import ErrorInterno, NoEncontrado, PermisoDenegado  # noqa: F401  (re-exportados)
 from app.services import turno_service
 from app.schemas.logistica import MovimientoCreate, PagoManualCreate
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.models.logistica import Movimiento
+
+logger = logging.getLogger(__name__)
 
 
 class ClaveIdempotenciaReutilizada(ValueError):
@@ -288,9 +291,10 @@ def registrar_entrega(
     if ganador is not None:
       return ganador
     raise ValueError("Error al registrar la entrega: conflicto de datos")
-  except Exception as e:
+  except Exception:
     db.rollback()
-    raise ValueError(f"Error al registrar la entrega: {str(e)}")
+    logger.exception("Error al registrar la entrega (tenant %s)", tenant_id)
+    raise ErrorInterno("No se pudo registrar la entrega. Probá de nuevo.")
 
 
 def registrar_pago_manual(
@@ -348,9 +352,10 @@ def registrar_pago_manual(
       cli = db.query(Cliente).filter(Cliente.id == cliente_id).first()
       return {"message": "Pago ya registrado", "nuevo_saldo": cli.saldo_dinero, "repetido": True}
     raise ValueError("Error al registrar el pago manual: conflicto de datos")
-  except Exception as e:
+  except Exception:
     db.rollback()
-    raise ValueError(f"Error al registrar el pago manual: {str(e)}")
+    logger.exception("Error al registrar el pago manual (tenant %s)", tenant_id)
+    raise ErrorInterno("No se pudo registrar el pago. Probá de nuevo.")
 
 
 def obtener_historial_dia(

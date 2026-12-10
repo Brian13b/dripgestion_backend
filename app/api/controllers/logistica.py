@@ -8,7 +8,7 @@ from app.core.timezone import hoy_local
 from app.db.session import get_db
 from app.schemas.logistica import PagoManualCreate, RecorridoAsignarRepartidor
 from app.services import logistica_service, turno_service
-from app.services.errores import Conflicto, NoEncontrado, PermisoDenegado
+from app.services.errores import Conflicto, ErrorInterno, NoEncontrado, PermisoDenegado
 from app.crud import crud_logistica
 
 router = APIRouter()
@@ -87,6 +87,8 @@ def registrar_movimiento(mov_in: schemas.MovimientoCreate, db: Session = Depends
     """Con el header `Idempotency-Key` (UUID) un reintento NO duplica la entrega."""
     try:
         return logistica_service.registrar_entrega(db, mov_in, current_user, current_user.tenant_id, idempotency_key)
+    except ErrorInterno as e:
+        raise HTTPException(status_code=500, detail=str(e))
     except logistica_service.ClaveIdempotenciaReutilizada as e:
         raise HTTPException(status_code=409, detail=str(e))
     except logistica_service.PermisoDenegado as e:
@@ -101,6 +103,8 @@ def registrar_pago_manual(cliente_id: int, pago_in: PagoManualCreate, db: Sessio
     """Con el header `Idempotency-Key` (UUID) un reintento NO duplica el pago."""
     try:
         return logistica_service.registrar_pago_manual(db, cliente_id, pago_in, current_user, current_user.tenant_id, idempotency_key)
+    except ErrorInterno as e:
+        raise HTTPException(status_code=500, detail=str(e))
     except logistica_service.ClaveIdempotenciaReutilizada as e:
         raise HTTPException(status_code=409, detail=str(e))
     except logistica_service.PermisoDenegado as e:

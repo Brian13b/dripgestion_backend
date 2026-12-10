@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import FastAPI, status
 from fastapi.concurrency import asynccontextmanager
 from fastapi.concurrency import asynccontextmanager
@@ -15,6 +17,8 @@ from app.core.config import settings
 from app.core.limiter import limiter
 from app.db.base import Base
 from app.db.session import SessionLocal, engine
+
+logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -68,8 +72,10 @@ def health_check():
     db.execute(text("SELECT 1"))
     db.close()
     status_report["database"] = "connected"
-  except Exception as e:
-    status_report["database"] = f"error: {str(e)}"
+  except Exception:
+    # /health es público: el texto del error (host, usuario) queda solo en el log.
+    logger.exception("Health check: la base no responde")
+    status_report["database"] = "error"
     is_healthy = False
 
   if settings.REDIS_URL:
@@ -77,8 +83,9 @@ def health_check():
       r = redis.from_url(settings.REDIS_URL, socket_connect_timeout=2)
       if r.ping():
         status_report["redis"] = "connected"
-    except Exception as e:
-      status_report["redis"] = f"error: {str(e)}"
+    except Exception:
+      logger.exception("Health check: Redis no responde")
+      status_report["redis"] = "error"
   else:
     status_report["redis"] = "not_configured"
 
