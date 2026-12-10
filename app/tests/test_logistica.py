@@ -474,3 +474,51 @@ def test_aislamiento_de_resumen_mes(mundo):
     mundo.client.post(f"{API}/movimientos", json=mov(mundo.cli_b.id, 1000, 1000), headers=mundo.h_admin_b)
     res = mundo.client.get(f"{API}/historial/mes-actual", headers=mundo.h_admin_a).json()
     assert (res["efectivo"], res["transferencia"], res["fiado"], res["visitas_excepcionales"]) == (0, 0, 0, 0)
+
+
+# ─── Referencias de un recorrido (BUG-08) ─────────────────────────────────────
+def _ruta(mundo, **extra):
+    body = {"nombre": "Ruta", "dia_semana": 1, "clientes_orden": [], **extra}
+    return mundo.client.post("/api/v1/logistica/recorridos", json=body, headers=mundo.h_admin_a)
+
+
+def test_crear_recorrido_con_repartidor_y_clientes_propios(mundo):
+    res = _ruta(mundo, repartidor_id=mundo.rep_a.id, clientes_orden=[mundo.cli_a.id])
+    assert res.status_code == 200, res.text
+    assert res.json()["clientes_orden"] == [mundo.cli_a.id]
+
+
+def test_crear_recorrido_rechaza_como_repartidor_a_quien_no_lo_es(mundo):
+    assert _ruta(mundo, repartidor_id=mundo.admin_a.id).status_code == 400
+    assert _ruta(mundo, repartidor_id=99999).status_code == 400
+
+
+def test_crear_recorrido_con_clientes_orden_nulo_queda_vacio(mundo):
+    res = _ruta(mundo, clientes_orden=None)
+    assert res.status_code == 200 and res.json()["clientes_orden"] == []
+
+
+def test_editar_recorrido_no_acepta_agregar_clientes_ajenos(mundo):
+    rid = _ruta(mundo, clientes_orden=[mundo.cli_a.id]).json()["id"]
+    res = mundo.client.put(f"/api/v1/logistica/recorridos/{rid}", json={"clientes_orden": [mundo.cli_a.id, mundo.cli_b.id]}, headers=mundo.h_admin_a)
+    assert res.status_code == 400
+    assert mundo.client.get(f"/api/v1/logistica/recorridos/{rid}", headers=mundo.h_admin_a).json()["clientes_orden"] == [mundo.cli_a.id]
+
+
+def test_editar_recorrido_con_ids_viejos_invalidos_los_limpia_sin_bloquear(db, mundo):
+    """El front reenvía la lista guardada: un ID viejo (cliente borrado o ajeno) no puede trabar la edición."""
+    from app.tests.conftest import crear_recorrido_db
+
+    ruta = crear_recorrido_db(db, mundo.ta.id, "Vieja", [99999, mundo.cli_a.id, mundo.cli_b.id])
+    res = mundo.client.put(f"/api/v1/logistica/recorridos/{ruta.id}", json={"nombre": "Nueva", "clientes_orden": [99999, mundo.cli_a.id, mundo.cli_b.id]}, headers=mundo.h_admin_a)
+    assert res.status_code == 200, res.text
+    assert res.json()["clientes_orden"] == [mundo.cli_a.id]
+
+
+def test_borrar_un_cliente_lo_saca_de_los_recorridos(db, mundo):
+    from app.tests.conftest import crear_cliente_db
+
+    otro = crear_cliente_db(db, mundo.ta.id, "Otro", "2615551010")
+    rid = _ruta(mundo, clientes_orden=[otro.id, mundo.cli_a.id]).json()["id"]
+    assert mundo.client.delete(f"/api/v1/clientes/{otro.id}", headers=mundo.h_admin_a).status_code == 200
+    assert mundo.client.get(f"/api/v1/logistica/recorridos/{rid}", headers=mundo.h_admin_a).json()["clientes_orden"] == [mundo.cli_a.id]

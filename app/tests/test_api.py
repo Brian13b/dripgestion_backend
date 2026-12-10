@@ -89,7 +89,8 @@ def test_flujo_completo_entrega_y_saldo():
         cliente_data = {
             "nombre_negocio": "Kiosco Test Integracion",
             "direccion": "Calle Falsa 123",
-            "telefono": "123456789"
+            "telefono": "123456789",
+            "pin_acceso": "4821"
         }
         res_cliente = client.post("/api/v1/clientes", json=cliente_data)
         assert res_cliente.status_code == 200, f"Fallo crear cliente: {res_cliente.text}"

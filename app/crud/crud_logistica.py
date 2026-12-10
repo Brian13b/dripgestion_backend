@@ -1,4 +1,4 @@
-from typing import Any, Optional
+from typing import Any, List, Optional
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from datetime import date
@@ -27,7 +27,46 @@ def get_recorridos_smart(db: Session, user: Any):
     
     return db.query(Recorrido).filter(Recorrido.tenant_id == user.tenant_id).all()
 
+def validar_repartidor(db: Session, repartidor_id: Optional[int], tenant_id: int):
+    """El chofer habitual debe ser un repartidor activo de la empresa (None = sin chofer)."""
+    if repartidor_id is None:
+        return
+    repartidor = db.query(User.id).filter(
+        User.id == repartidor_id,
+        User.tenant_id == tenant_id,
+        User.role == UserRole.REPARTIDOR,
+        User.is_active == True
+    ).first()
+    if not repartidor:
+        raise ValueError("Repartidor no encontrado o no válido para este tenant")
+
+def validar_clientes_orden(db: Session, clientes_orden: List[int], tenant_id: int, actuales: Optional[List[int]] = None) -> List[int]:
+    """Devuelve la lista si todos los IDs son clientes de la empresa.
+
+    Los IDs inválidos que YA estaban guardados (clientes borrados o datos viejos) se
+    descartan en lugar de rechazar: el front reenvía la lista completa al editar.
+    """
+    if not clientes_orden:
+        return []
+    propios = {
+        i for (i,) in db.query(cliente.Cliente.id).filter(
+            cliente.Cliente.tenant_id == tenant_id, cliente.Cliente.id.in_(clientes_orden)
+        )
+    }
+    nuevos_invalidos = set(clientes_orden) - propios - set(actuales or [])
+    if nuevos_invalidos:
+        raise ValueError("Hay clientes que no existen o no son de esta empresa")
+    return [i for i in clientes_orden if i in propios]
+
+def quitar_cliente_de_recorridos(db: Session, cliente_id: int, tenant_id: int):
+    """Sin commit: forma parte de la baja del cliente."""
+    for recorrido in get_recorridos_by_tenant(db, tenant_id):
+        if cliente_id in (recorrido.clientes_orden or []):
+            recorrido.clientes_orden = [i for i in recorrido.clientes_orden if i != cliente_id]
+
 def create_recorrido(db: Session, recorrido_in_dict: dict, tenant_id: int):
+    validar_repartidor(db, recorrido_in_dict.get("repartidor_id"), tenant_id)
+    recorrido_in_dict["clientes_orden"] = validar_clientes_orden(db, recorrido_in_dict.get("clientes_orden"), tenant_id)
     nuevo = logistica.Recorrido(**recorrido_in_dict, tenant_id=tenant_id)
     db.add(nuevo)
     db.commit()
@@ -35,16 +74,7 @@ def create_recorrido(db: Session, recorrido_in_dict: dict, tenant_id: int):
     return nuevo
 
 def update_recorrido_repartidor(db: Session, recorrido: Recorrido, repartidor_id: Optional[int], tenant_id: int):
-    if repartidor_id is not None:
-        repartidor = db.query(User).filter(
-            User.id == repartidor_id,
-            User.tenant_id == tenant_id,
-            User.role == UserRole.REPARTIDOR,
-            User.is_active == True
-        ).first()
-        if not repartidor:
-            raise ValueError("Repartidor no encontrado o no válido para este tenant")
- 
+    validar_repartidor(db, repartidor_id, tenant_id)
     recorrido.repartidor_id = repartidor_id
     db.commit()
     db.refresh(recorrido)

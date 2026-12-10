@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from app import models, schemas
 from app.api import deps
@@ -8,7 +8,7 @@ from app.services import cliente_service
 router = APIRouter()
 
 @router.get("", response_model=schemas.ClienteListResponse)
-def read_clientes(db: Session = Depends(get_db), skip: int = 0, limit: int = 100, current_user: models.user.User = Depends(deps.get_current_staff)):
+def read_clientes(db: Session = Depends(get_db), skip: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=500), current_user: models.user.User = Depends(deps.get_current_staff)):
     return cliente_service.obtener_clientes_paginados(db, current_user.tenant_id, skip, limit)
 
 @router.post("", response_model=schemas.ClienteResponse)

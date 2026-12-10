@@ -15,7 +15,10 @@ router = APIRouter()
 
 @router.post("/recorridos", response_model=schemas.RecorridoResponse)
 def create_recorrido(recorrido_in: schemas.RecorridoCreate, db: Session = Depends(get_db), current_admin: models.user.User = Depends(deps.get_current_admin)):
-    return crud_logistica.create_recorrido(db, recorrido_in.model_dump(), current_admin.tenant_id)
+    try:
+        return crud_logistica.create_recorrido(db, recorrido_in.model_dump(), current_admin.tenant_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 @router.get("/recorridos", response_model=List[schemas.RecorridoResponse])
 def get_recorridos(db: Session = Depends(get_db), current_user: models.user.User = Depends(deps.get_current_staff)):
@@ -44,7 +47,12 @@ def update_recorrido(recorrido_id: int, recorrido_in: schemas.RecorridoUpdate, d
     if recorrido_in.nombre:
         recorrido.nombre = recorrido_in.nombre
     if recorrido_in.clientes_orden is not None:
-        recorrido.clientes_orden = recorrido_in.clientes_orden
+        try:
+            recorrido.clientes_orden = crud_logistica.validar_clientes_orden(
+                db, recorrido_in.clientes_orden, current_admin.tenant_id, recorrido.clientes_orden
+            )
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
 
     db.commit()
     db.refresh(recorrido)

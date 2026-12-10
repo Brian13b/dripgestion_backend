@@ -29,8 +29,6 @@ class Cliente(Base):
   latitud = Column(Float, nullable=True)
   longitud = Column(Float, nullable=True)
 
-  pin_acceso = Column(String, default="0000")
-
   # Datos fiscales
   cuit = Column(String(11), nullable=True)
   condicion_iva = Column(

@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
 from typing import Optional
 from app.models.user import UserRole
 
@@ -22,6 +22,14 @@ class UserUpdate(BaseModel):
     password: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+    @field_validator("username", "role", "is_active", mode="before")
+    @classmethod
+    def _no_nulos(cls, v):
+        """Se pueden omitir, pero no enviar en null (BUG-05)."""
+        if v is None:
+            raise ValueError("No puede ser nulo")
+        return v
 
 class UserResponse(BaseModel):
   id: int

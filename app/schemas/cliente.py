@@ -1,5 +1,6 @@
 import enum
 from typing import Any, Dict, List, Optional
+from app.core import validadores
 from app.models.cliente import CondicionIVA
 from pydantic import BaseModel, Field, computed_field, field_validator
 
@@ -35,8 +36,26 @@ class ClienteBase(BaseModel):
   def _zona(cls, v):
     return _limpiar_zona(v)
 
+def _vacio_a_nulo(v):
+  if isinstance(v, str) and not v.strip():
+    return None
+  return v
+
+
 class ClienteCreate(ClienteBase):
-  pin_acceso: str = "1234"
+  # Sin valor por defecto: cada cliente recibe un PIN elegido en el alta.
+  pin_acceso: str
+
+  @field_validator("pin_acceso")
+  @classmethod
+  def _pin(cls, v):
+    return validadores.validar_pin(v)
+
+  @field_validator("cuit")
+  @classmethod
+  def _cuit(cls, v):
+    v = _vacio_a_nulo(v)
+    return v if v is None else validadores.normalizar_cuit(v)
 
 class ClienteUpdate(BaseModel):
   nombre_negocio: Optional[str] = None
@@ -51,6 +70,27 @@ class ClienteUpdate(BaseModel):
   longitud: Optional[float] = None
   orden_visita_default: Optional[int] = None
 
+  @field_validator("nombre_negocio", "direccion", "orden_visita_default", mode="before")
+  @classmethod
+  def _no_nulos(cls, v):
+    """Se pueden omitir, pero no enviar en null."""
+    if v is None:
+      raise ValueError("No puede ser nulo")
+    return v
+
+  @field_validator("pin_acceso")
+  @classmethod
+  def _pin(cls, v):
+    # Vacío o null = no cambiar el PIN.
+    v = _vacio_a_nulo(v)
+    return v if v is None else validadores.validar_pin(v)
+
+  # El formato del CUIT se valida en el servicio, solo si cambia (puede haber datos viejos).
+  @field_validator("cuit")
+  @classmethod
+  def _cuit(cls, v):
+    return _vacio_a_nulo(v)
+
   @field_validator("zona")
   @classmethod
   def _zona(cls, v):
@@ -63,12 +103,13 @@ class ClienteResponse(ClienteBase):
   stock_envases: Dict[str, Any] = {}
   envases_detalle: List[EnvaseSaldoItem] = []
   orden_visita_default: int
-  pin_acceso: Optional[str] = Field(default=None, exclude=True)
+  user_id: Optional[int] = Field(default=None, exclude=True)
 
   @computed_field
   @property
   def has_pin(self) -> bool:
-    return bool(self.pin_acceso)
+    # El PIN solo existe hasheado en el usuario de portal del cliente.
+    return self.user_id is not None
 
   class Config:
     from_attributes = True

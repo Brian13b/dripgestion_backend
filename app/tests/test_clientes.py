@@ -1,10 +1,12 @@
 """Clientes: alta con acceso al portal, edición, baja, paginación y validaciones."""
+import pytest
+
 from app.models.cliente import Cliente
 from app.models.user import User
-from app.tests.conftest import bug, crear_cliente_db, crear_envase, login
+from app.tests.conftest import crear_cliente_db, crear_envase, login
 
 API = "/api/v1"
-BASE = {"nombre_negocio": "Almacén Don Juan", "direccion": "San Martín 100", "telefono": "2615551234"}
+BASE = {"nombre_negocio": "Almacén Don Juan", "direccion": "San Martín 100", "telefono": "2615551234", "pin_acceso": "4821"}
 
 
 def test_crear_cliente_crea_usuario_de_portal_con_pin_hasheado(db, mundo):
@@ -21,7 +23,7 @@ def test_crear_cliente_crea_usuario_de_portal_con_pin_hasheado(db, mundo):
 
 
 def test_crear_cliente_sin_telefono_400(mundo):
-    body = {"nombre_negocio": "Sin tel", "direccion": "X 1"}
+    body = {"nombre_negocio": "Sin tel", "direccion": "X 1", "pin_acceso": "4821"}
     assert mundo.client.post(f"{API}/clientes", json=body, headers=mundo.h_admin_a).status_code == 400
 
 
@@ -116,40 +118,84 @@ def test_mismo_telefono_puede_ser_cliente_de_dos_empresas(mundo):
     assert mundo.client.post(f"{API}/clientes", json=body, headers=mundo.h_admin_b).status_code == 200
 
 
-@bug("BUG-11", "CUIT sin validar: más de 11 caracteres rompe la columna String(11) en Postgres (500)")
 def test_cuit_invalido_se_rechaza_con_422(mundo):
     res = mundo.client.post(f"{API}/clientes", json={**BASE, "cuit": "20-33444555-6-EXTRA"}, headers=mundo.h_admin_a)
     assert res.status_code in (400, 422)
 
 
-@bug("BUG-11", "el CUIT no se valida (largo, dígitos, dígito verificador)")
 def test_cuit_con_letras_se_rechaza(mundo):
     res = mundo.client.post(f"{API}/clientes", json={**BASE, "cuit": "abcdefghijk"}, headers=mundo.h_admin_a)
     assert res.status_code in (400, 422)
 
 
-@bug("BUG-11", "la paginación acepta límites negativos/enormes sin validar")
 def test_paginacion_rechaza_limite_negativo(mundo):
     assert mundo.client.get(f"{API}/clientes?limit=-1", headers=mundo.h_admin_a).status_code == 422
 
 
-@bug("BUG-11", "el PIN por defecto '1234' es débil y se guarda además en texto plano en clientes.pin_acceso")
 def test_pin_no_se_guarda_en_texto_plano(db, mundo):
     mundo.client.post(f"{API}/clientes", json={**BASE, "pin_acceso": "4321"}, headers=mundo.h_admin_a)
     cli = db.query(Cliente).filter(Cliente.telefono == "2615551234").one()
-    assert cli.pin_acceso != "4321"
+    assert "4321" not in [str(getattr(cli, col.name)) for col in Cliente.__table__.columns]
 
 
-@bug("BUG-11", "campos NOT NULL con null explícito (direccion=null) dan 500")
 def test_editar_cliente_con_direccion_nula_se_rechaza(mundo):
     res = mundo.client.put(f"{API}/clientes/{mundo.cli_a.id}", json={"direccion": None}, headers=mundo.h_admin_a)
     assert res.status_code in (400, 422)
 
 
 
+@pytest.mark.parametrize("pin", [None, "", "12", "abcd", "123456789"])
+def test_alta_exige_un_pin_numerico_de_4_a_8_digitos(mundo, pin):
+    body = {k: v for k, v in BASE.items() if k != "pin_acceso"}
+    if pin is not None:
+        body["pin_acceso"] = pin
+    assert mundo.client.post(f"{API}/clientes", json=body, headers=mundo.h_admin_a).status_code == 422
+
+
+@pytest.mark.parametrize("pin", [None, ""])
+def test_editar_sin_pin_no_toca_el_acceso(mundo, pin):
+    res = mundo.client.put(f"{API}/clientes/{mundo.cli_a.id}", json={"pin_acceso": pin, "direccion": "Otra 1"}, headers=mundo.h_admin_a)
+    assert res.status_code == 200 and res.json()["has_pin"] is True
+    login(mundo.client, "2615550001", mundo.ta.id, password="1234")
+
+
+def test_editar_con_pin_invalido_422(mundo):
+    assert mundo.client.put(f"{API}/clientes/{mundo.cli_a.id}", json={"pin_acceso": "ab"}, headers=mundo.h_admin_a).status_code == 422
+
+
+@pytest.mark.parametrize("enviado,guardado", [("20-12345678-6", "20123456786"), ("20123456786", "20123456786"), ("", None), ("   ", None)])
+def test_cuit_valido_se_normaliza(mundo, enviado, guardado):
+    res = mundo.client.post(f"{API}/clientes", json={**BASE, "cuit": enviado}, headers=mundo.h_admin_a)
+    assert res.status_code == 200, res.text
+    assert res.json()["cuit"] == guardado
+
+
+def test_cuit_con_digito_verificador_incorrecto_se_rechaza(mundo):
+    assert mundo.client.post(f"{API}/clientes", json={**BASE, "cuit": "20123456780"}, headers=mundo.h_admin_a).status_code == 422
+    assert mundo.client.put(f"{API}/clientes/{mundo.cli_a.id}", json={"cuit": "20123456780"}, headers=mundo.h_admin_a).status_code == 400
+
+
+def test_cliente_con_cuit_viejo_invalido_se_lista_y_se_edita(db, mundo):
+    mundo.cli_a.cuit = "123"
+    db.commit()
+    assert mundo.client.get(f"{API}/clientes", headers=mundo.h_admin_a).status_code == 200
+    res = mundo.client.put(f"{API}/clientes/{mundo.cli_a.id}", json={"cuit": "123", "direccion": "Otra 2"}, headers=mundo.h_admin_a)
+    assert res.status_code == 200 and res.json()["cuit"] == "123"
+
+
+@pytest.mark.parametrize("query", ["limit=0", "limit=501", "limit=1000000", "skip=-1"])
+def test_paginacion_fuera_de_rango_422(mundo, query):
+    assert mundo.client.get(f"{API}/clientes?{query}", headers=mundo.h_admin_a).status_code == 422
+
+
+@pytest.mark.parametrize("campo", ["nombre_negocio", "orden_visita_default"])
+def test_editar_cliente_con_otros_campos_obligatorios_nulos_422(mundo, campo):
+    assert mundo.client.put(f"{API}/clientes/{mundo.cli_a.id}", json={campo: None}, headers=mundo.h_admin_a).status_code == 422
+
+
 # ─── Zona (filtro de la lista de clientes) ────────────────────────────────────
 def test_cliente_se_crea_con_zona_normalizada(mundo):
-    body = {"nombre_negocio": "Con zona", "direccion": "Calle 1", "telefono": "2615557001", "zona": "  Godoy   Cruz "}
+    body = {"nombre_negocio": "Con zona", "direccion": "Calle 1", "telefono": "2615557001", "pin_acceso": "4821", "zona": "  Godoy   Cruz "}
     res = mundo.client.post(f"{API}/clientes", json=body, headers=mundo.h_admin_a)
     assert res.status_code == 200 and res.json()["zona"] == "Godoy Cruz"
 

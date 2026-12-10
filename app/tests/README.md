@@ -48,7 +48,7 @@ fallo ("XPASS strict") para que se quite el decorador.
 ## Limitaciones
 - SQLite no tiene bloqueo de fila: la prueba de carga paralela se saltea ahí (`skipped`) y solo corre con
   `TEST_DATABASE_URL`. El bloqueo se verifica igualmente compilando la consulta para PostgreSQL.
-- Última corrida contra PostgreSQL real (16, Docker, 1/12/2026): 303 passed, 27 xfailed, 0 fallos, 0 saltados.
+- Última corrida contra PostgreSQL real (16, Docker, 2/12/2026): 372 passed, 11 xfailed, 0 fallos, 0 saltados.
   Para repetirla con un contenedor descartable:
 
 ```powershell

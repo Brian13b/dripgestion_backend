@@ -10,7 +10,7 @@ def get_cliente_by_id(db: Session, cliente_id: int, tenant_id: int):
 
 def create_cliente(db: Session, cliente_in: ClienteCreate, user_id: int, tenant_id: int):
     cliente_db = Cliente(
-        **cliente_in.model_dump(),
+        **cliente_in.model_dump(exclude={"pin_acceso"}),  # el PIN solo se guarda hasheado
         tenant_id=tenant_id,
         user_id=user_id,
         saldo_dinero=0.0,

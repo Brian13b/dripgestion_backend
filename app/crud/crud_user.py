@@ -1,4 +1,5 @@
 from sqlalchemy.orm import Session
+from app.models.logistica import Movimiento, Recorrido, TurnoRepartidor
 from app.models.user import User, UserRole
 from app.core.security import get_password_hash
 from app.schemas.user import UserUpdate
@@ -46,11 +47,15 @@ def update_user_within_tenant(db: Session, user_id: int, user_in: UserUpdate, te
     db.refresh(db_user)
     return db_user
 
-def delete_user(db: Session, user_id: int, tenant_id: int):
-    user = db.query(User).filter(
-        User.id == user_id, User.tenant_id == tenant_id, User.role != UserRole.CLIENTE
-    ).first()
-    if user:
-        db.delete(user)
-        db.commit()
-    return user
+def referencias_de_usuario(db: Session, user_id: int) -> list:
+    """Qué datos apuntan al usuario (y por lo tanto impiden borrarlo)."""
+    consultas = (
+        ("movimientos", db.query(Movimiento.id).filter(Movimiento.repartidor_id == user_id)),
+        ("turnos", db.query(TurnoRepartidor.id).filter(TurnoRepartidor.user_id == user_id)),
+        ("recorridos asignados", db.query(Recorrido.id).filter(Recorrido.repartidor_id == user_id)),
+    )
+    return [nombre for nombre, consulta in consultas if consulta.first() is not None]
+
+def delete_user(db: Session, user: User):
+    db.delete(user)
+    db.commit()

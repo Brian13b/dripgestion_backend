@@ -154,21 +154,18 @@ def test_info_publica_de_empresa_inactiva_404(db, mundo):
 
 
 # ─── Referencias cruzadas (bugs) ──────────────────────────────────────────────
-@bug("BUG-08", "crear recorrido acepta un repartidor de OTRA empresa (referencia cruzada)")
 def test_crear_recorrido_no_acepta_repartidor_de_otra_empresa(mundo):
     body = {"nombre": "Ruta", "dia_semana": 1, "repartidor_id": mundo.rep_b.id, "clientes_orden": []}
     res = mundo.client.post(f"{API}/logistica/recorridos", json=body, headers=mundo.h_admin_a)
     assert res.status_code in (400, 404, 422)
 
 
-@bug("BUG-08", "crear/editar recorrido acepta IDs de clientes de OTRA empresa")
 def test_recorrido_no_acepta_clientes_de_otra_empresa(mundo):
     body = {"nombre": "Ruta", "dia_semana": 1, "clientes_orden": [mundo.cli_b.id]}
     res = mundo.client.post(f"{API}/logistica/recorridos", json=body, headers=mundo.h_admin_a)
     assert res.status_code in (400, 404, 422)
 
 
-@bug("BUG-09", "el admin puede cambiar su subdominio a uno ya usado: IntegrityError -> 500 (y sin validar formato)")
 def test_admin_no_puede_pisar_subdominio_de_otra_empresa(mundo):
     res = mundo.client.put(f"{API}/tenants/config", json={"subdominio": "soda-b"}, headers=mundo.h_admin_a)
     assert res.status_code == 400
