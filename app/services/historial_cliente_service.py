@@ -67,7 +67,6 @@ def obtener_historial(db: Session, cliente_id: int, tenant_id: int, skip: int, l
         .all()
     )
     filtrados = [m for m in movimientos if (m.monto_cobrado or 0) > 0] if solo_pagos else movimientos
-    # Las cuotas se mezclan por fecha; no son pagos ni visitas, así que no tocan el resumen.
     cargos = [] if solo_pagos else cargos_del_cliente(db, cliente_id, tenant_id)
     todo = sorted(
         [(a_local(m.fecha), m, None) for m in filtrados] + [(a_local(c.fecha), c, texto) for c, texto in cargos],

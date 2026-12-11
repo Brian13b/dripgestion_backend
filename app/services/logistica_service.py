@@ -2,6 +2,8 @@ import logging
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Optional
+from app.models.pedido import EstadoPedido
+from app.services import pedido_service
 from app.core.timezone import a_local, hoy_local
 from app.crud import crud_logistica
 from app.models.cliente import Cliente
@@ -274,10 +276,22 @@ def registrar_entrega(
         "visita_excepcional": es_excepcion,
     }
     movimiento_creado = crud_logistica.create_movimiento(db, mov_data)
+    # Solo cobrar o retirar envases no entrega el pedido: sigue confirmado.
+    if mov_in.pedido_ids:
+      entrego = any(
+          int(c.get("entregado", 0) if isinstance(c, dict) else c) > 0 for c in mov_in.detalles.values()
+      )
+      pedidos = pedido_service.pedidos_a_entregar(db, mov_in.pedido_ids, tenant_id, cliente.id)
+      for pedido in pedidos if entrego else []:
+        pedido.estado = EstadoPedido.ENTREGADO
+        pedido.movimiento_id = movimiento_creado.id
     db.commit()
     db.refresh(movimiento_creado)
     return movimiento_creado
 
+  except pedido_service.PedidoNoEncontrado as e:
+    db.rollback()
+    raise NoEncontrado(str(e))
   except ValueError:
     db.rollback()
     raise

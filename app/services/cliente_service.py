@@ -4,6 +4,7 @@ from app.models.cliente import Cliente
 from app.models.equipo import Cargo, Equipo
 from app.models.equipo import Cargo, Equipo
 from app.models.logistica import Movimiento
+from app.models.pedido import Pedido
 from app.models.producto import TipoEnvase
 from app.models.user import User, UserRole
 from app.schemas.cliente import ClienteCreate
@@ -200,6 +201,9 @@ def eliminar_cliente(db: Session, cliente_id: int, tenant_id: int):
     raise ClienteConHistorialError(
         "No se puede eliminar: el cliente tiene equipos asignados o cuotas de alquiler."
     )
+
+  if db.query(Pedido.id).filter(Pedido.cliente_id == cliente.id).first() is not None:
+    raise ClienteConHistorialError("No se puede eliminar: el cliente tiene pedidos cargados.")
 
   crud_logistica.quitar_cliente_de_recorridos(db, cliente.id, tenant_id)
   db.delete(cliente)
