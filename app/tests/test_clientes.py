@@ -216,3 +216,8 @@ def test_la_lista_de_clientes_devuelve_la_zona(mundo):
     mundo.client.put(f"{API}/clientes/{mundo.cli_a.id}", json={"zona": "Norte"}, headers=mundo.h_admin_a)
     items = mundo.client.get(f"{API}/clientes", headers=mundo.h_admin_a).json()["items"]
     assert [c["zona"] for c in items] == ["Norte"]
+
+
+def test_el_repartidor_no_puede_eliminar_clientes(mundo):
+    res = mundo.client.delete(f"{API}/clientes/{mundo.cli_a.id}", headers=mundo.h_rep_a)
+    assert res.status_code == 403

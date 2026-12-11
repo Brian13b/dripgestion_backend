@@ -42,7 +42,7 @@ def update_cliente(cliente_id: int, cliente_in: schemas.ClienteUpdate, db: Sessi
         raise HTTPException(status_code=status_code, detail=str(e))
 
 @router.delete("/{cliente_id}")
-def delete_cliente(cliente_id: int, db: Session = Depends(get_db), current_user: models.user.User = Depends(deps.get_current_staff)):
+def delete_cliente(cliente_id: int, db: Session = Depends(get_db), current_user: models.user.User = Depends(deps.get_current_admin)):
     try:
         cliente_service.eliminar_cliente(db, cliente_id, current_user.tenant_id)
         return {"message": "Cliente eliminado exitosamente"}

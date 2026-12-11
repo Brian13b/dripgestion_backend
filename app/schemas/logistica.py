@@ -136,6 +136,8 @@ class TurnoCreate(TurnoBase):
 
 
 class TurnoUpdate(BaseModel):
+  recorrido_id: Optional[int] = None
+  fecha: Optional[date] = None
   hora_desde: Optional[time] = None
   hora_hasta: Optional[time] = None
   repartidores: Optional[List[TurnoRepartidorIn]] = None
