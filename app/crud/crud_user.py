@@ -1,4 +1,6 @@
 from sqlalchemy.orm import Session
+from app.models.equipo import Cargo
+from app.models.pedido import Pedido
 from app.models.logistica import Movimiento, Recorrido, TurnoRepartidor
 from app.models.user import User, UserRole
 from app.core.security import get_password_hash
@@ -51,6 +53,8 @@ def referencias_de_usuario(db: Session, user_id: int) -> list:
     """Qué datos apuntan al usuario (y por lo tanto impiden borrarlo)."""
     consultas = (
         ("movimientos", db.query(Movimiento.id).filter(Movimiento.repartidor_id == user_id)),
+        ("pedidos cargados", db.query(Pedido.id).filter(Pedido.creado_por == user_id)),
+        ("cuotas generadas", db.query(Cargo.id).filter(Cargo.creado_por == user_id)),
         ("turnos", db.query(TurnoRepartidor.id).filter(TurnoRepartidor.user_id == user_id)),
         ("recorridos asignados", db.query(Recorrido.id).filter(Recorrido.repartidor_id == user_id)),
     )

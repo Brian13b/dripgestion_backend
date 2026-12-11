@@ -7,6 +7,7 @@ from app.models.cliente import Cliente
 from app.models.logistica import Movimiento
 from app.models.producto import Producto, TipoEnvase
 from app.models.user import User
+from app.services.cargos_historial import cargos_del_cliente
 
 
 def anotar_ultima_visita(db: Session, tenant_id: int, clientes: list[Cliente]) -> None:
@@ -66,30 +67,42 @@ def obtener_historial(db: Session, cliente_id: int, tenant_id: int, skip: int, l
         .all()
     )
     filtrados = [m for m in movimientos if (m.monto_cobrado or 0) > 0] if solo_pagos else movimientos
-    pagina = filtrados[skip: skip + limit]
+    cargos = [] if solo_pagos else cargos_del_cliente(db, cliente_id, tenant_id)
+    todo = sorted(
+        [(a_local(m.fecha), m, None) for m in filtrados] + [(a_local(c.fecha), c, texto) for c, texto in cargos],
+        key=lambda fila: fila[0],
+        reverse=True,
+    )
+    pagina = todo[skip: skip + limit]
 
     productos = {str(i): n for i, n in db.query(Producto.id, Producto.nombre).filter(Producto.tenant_id == tenant_id)}
     envases = {str(i): n for i, n in db.query(TipoEnvase.id, TipoEnvase.nombre).filter(TipoEnvase.tenant_id == tenant_id)}
     nombres = {
         u.id: u.full_name or u.username
-        for u in db.query(User).filter(User.id.in_({m.repartidor_id for m in pagina}), User.tenant_id == tenant_id)
+        for u in db.query(User).filter(User.id.in_({m.repartidor_id for _, m, texto in pagina if texto is None}), User.tenant_id == tenant_id)
     }
 
-    return {
-        "total": len(filtrados),
-        "items": [
-            {
-                "id": m.id,
-                "fecha": a_local(m.fecha),
-                "resumen_productos": _texto(m, productos, envases),
-                "metodo_pago": m.metodo_pago.value,
-                "monto_total": m.monto_total,
-                "monto_cobrado": m.monto_cobrado,
-                "repartidor": nombres.get(m.repartidor_id),
-                "observacion": m.observacion,
-                "visita_excepcional": bool(m.visita_excepcional),
+    def item(fecha, fila, texto_cuota):
+        if texto_cuota is not None:
+            return {
+                "id": fila.id, "tipo": "alquiler", "fecha": fecha, "resumen_productos": texto_cuota,
+                "monto_total": fila.monto, "monto_cobrado": 0, "anulado": fila.anulado,
             }
-            for m in pagina
-        ],
+        return {
+            "id": fila.id,
+            "tipo": "movimiento",
+            "fecha": fecha,
+            "resumen_productos": _texto(fila, productos, envases),
+            "metodo_pago": fila.metodo_pago.value,
+            "monto_total": fila.monto_total,
+            "monto_cobrado": fila.monto_cobrado,
+            "repartidor": nombres.get(fila.repartidor_id),
+            "observacion": fila.observacion,
+            "visita_excepcional": bool(fila.visita_excepcional),
+        }
+
+    return {
+        "total": len(todo),
+        "items": [item(*fila) for fila in pagina],
         "resumen": _resumen(movimientos),
     }

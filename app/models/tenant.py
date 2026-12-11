@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Boolean
+from sqlalchemy import Column, Integer, String, Boolean, false
 from app.core import branding
 from app.db.base import Base
 
@@ -23,3 +23,5 @@ class Tenant(Base):
     color_secondary = Column(String, default=branding.COLOR_SECONDARY)
     
     is_active = Column(Boolean, default=True)
+    # Módulo opcional: cada empresa lo activa si trabaja con pedidos previos.
+    pedidos_activos = Column(Boolean, nullable=False, default=False, server_default=false())

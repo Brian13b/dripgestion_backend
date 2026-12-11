@@ -45,6 +45,9 @@ class MovimientoCreate(BaseModel):
   # El repartidor declara que el cliente no esta en el recorrido (visita excepcional).
   visita_excepcional: bool = False
 
+  # Pedidos que se entregan con este movimiento.
+  pedido_ids: List[int] = Field(default_factory=list, max_length=50)
+
   @model_validator(mode="after")
   def _cuenta_corriente_no_se_cobra_en_el_acto(self):
     """Una entrega a cuenta corriente es 100% fiado: lo que se cobra en el acto

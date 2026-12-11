@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from app.api.controllers import auth, clientes, logistica, dashboard, productos, portal, tenants, users
+from app.api.controllers import auth, clientes, logistica, dashboard, productos, portal, tenants, users, equipos, pedidos
 
 api_router = APIRouter()
 
@@ -11,3 +11,5 @@ api_router.include_router(productos.router, prefix="/productos", tags=["producto
 api_router.include_router(portal.router, prefix="/portal", tags=["portal"])
 api_router.include_router(tenants.router, prefix="/tenants", tags=["Branding / Tenants"])
 api_router.include_router(users.router, prefix="/users", tags=["users"])
+api_router.include_router(equipos.router, prefix="/equipos", tags=["equipos"])
+api_router.include_router(pedidos.router, prefix="/pedidos", tags=["pedidos"])

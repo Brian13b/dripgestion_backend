@@ -14,6 +14,7 @@ class TenantBase(BaseModel):
     logo_url: Optional[str] = None
     logo_public_id: Optional[str] = None
     is_active: bool = True
+    pedidos_activos: bool = False
     font_sans: Optional[str] = branding.FONT_SANS
     color_primario: Optional[str] = branding.COLOR_PRIMARIO
     color_primario_light: Optional[str] = branding.COLOR_PRIMARIO_LIGHT
@@ -53,8 +54,9 @@ class TenantUpdate(BaseModel):
     color_success: Optional[str] = None
     color_danger: Optional[str] = None
     color_secondary: Optional[str] = None
+    pedidos_activos: Optional[bool] = None
 
-    @field_validator("nombre", "subdominio", mode="before")
+    @field_validator("nombre", "subdominio", "pedidos_activos", mode="before")
     @classmethod
     def _no_nulos(cls, v):
         if v is None:

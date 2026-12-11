@@ -1,3 +1,4 @@
+from app.services.cargos_historial import cargos_del_cliente
 from app.core.timezone import a_local
 from app.crud import crud_portal
 from sqlalchemy.orm import Session
@@ -66,11 +67,26 @@ def obtener_datos_mi_cuenta(db: Session, user_id: int, tenant_id: int):
     )
 
     ultimos_movimientos.append({
+        "_instante": a_local(mov.fecha),
         "fecha": fecha_str,
         "resumen_productos": texto_productos,
         "monto": monto_mostrar,
         "tipo": "Fiado" if metodo == "cta_corriente" else metodo,
     })
+
+  for cargo, texto in cargos_del_cliente(db, cliente.id, tenant_id):
+    if not cargo.anulado:
+      ultimos_movimientos.append({
+          "_instante": a_local(cargo.fecha),
+          "fecha": a_local(cargo.fecha).strftime("%d/%m/%Y"),
+          "resumen_productos": texto,
+          "monto": cargo.monto,
+          "tipo": "Alquiler",
+      })
+  ultimos_movimientos.sort(key=lambda m: m["_instante"], reverse=True)
+  ultimos_movimientos = [
+      {k: v for k, v in m.items() if k != "_instante"} for m in ultimos_movimientos[:10]
+  ]
 
   return {
       "nombre_negocio": cliente.nombre_negocio,
