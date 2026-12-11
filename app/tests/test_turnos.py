@@ -254,3 +254,35 @@ def test_el_turno_tambien_habilita_el_pago_manual_de_los_clientes_de_la_ruta(db,
     assert mundo.client.post(f"{API}/movimientos/pago/{mundo.cli_a.id}", json=pago, headers=mundo.h_rep_a).status_code == 403
     mover(mundo, ruta)
     assert mundo.client.post(f"{API}/movimientos/pago/{mundo.cli_a.id}", json=pago, headers=mundo.h_rep_a).status_code == 200
+
+
+# ─── Cambiar fecha o ruta de un turno ─────────────────────────────────────────
+def test_cambiar_fecha_y_ruta_de_un_turno(db, mundo):
+    r1, r2 = crear_recorrido_db(db, mundo.ta.id, "R1"), crear_recorrido_db(db, mundo.ta.id, "R2")
+    tid = mover(mundo, r1).json()["id"]
+    manana = hoy_local() + timedelta(days=1)
+    res = mundo.client.put(f"{API}/turnos/{tid}", json={"recorrido_id": r2.id, "fecha": str(manana)}, headers=mundo.h_admin_a)
+    assert res.status_code == 200, res.text
+    assert (res.json()["recorrido_id"], res.json()["recorrido_nombre"], res.json()["fecha"]) == (r2.id, "R2", str(manana))
+    assert res.json()["repartidores"][0]["user_id"] == mundo.rep_a.id
+
+
+def test_mover_un_turno_no_puede_pisar_la_ruta_ni_al_repartidor(db, mundo):
+    r1, r2 = crear_recorrido_db(db, mundo.ta.id, "R1"), crear_recorrido_db(db, mundo.ta.id, "R2")
+    manana = hoy_local() + timedelta(days=1)
+    otro = nuevo_repartidor(db, mundo, "otro")
+    mover(mundo, r1, fecha=manana, reps=equipo((otro, "conductor")))
+    # misma ruta ese día
+    tid = mover(mundo, r1).json()["id"]
+    assert mundo.client.put(f"{API}/turnos/{tid}", json={"fecha": str(manana)}, headers=mundo.h_admin_a).status_code == 409
+    # el repartidor ya sale a esa hora el día destino
+    mover(mundo, r2, fecha=manana)
+    assert mundo.client.put(f"{API}/turnos/{tid}", json={"fecha": str(manana), "recorrido_id": crear_recorrido_db(db, mundo.ta.id, "R3").id}, headers=mundo.h_admin_a).status_code == 409
+
+
+def test_guardar_sin_mover_no_choca_consigo_mismo_y_no_admite_ruta_ajena(db, mundo):
+    r1 = crear_recorrido_db(db, mundo.ta.id, "R1")
+    tid = mover(mundo, r1).json()["id"]
+    assert mundo.client.put(f"{API}/turnos/{tid}", json={"recorrido_id": r1.id, "fecha": str(hoy_local())}, headers=mundo.h_admin_a).status_code == 200
+    ajena = crear_recorrido_db(db, mundo.tb.id, "Ajena")
+    assert mundo.client.put(f"{API}/turnos/{tid}", json={"recorrido_id": ajena.id}, headers=mundo.h_admin_a).status_code == 404

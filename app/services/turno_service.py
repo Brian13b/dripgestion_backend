@@ -165,14 +165,25 @@ def actualizar_turno(db: Session, tenant_id: int, turno_id: int, data: TurnoUpda
   hasta = data.hora_hasta or turno.hora_hasta
   if desde >= hasta:
     raise ValueError("La hora de inicio debe ser anterior a la de fin")
+  fecha = data.fecha or turno.fecha
+  recorrido_id = turno.recorrido_id
+  if data.recorrido_id and data.recorrido_id != turno.recorrido_id:
+    recorrido_id = _recorrido(db, tenant_id, data.recorrido_id).id
+  if (recorrido_id, fecha) != (turno.recorrido_id, turno.fecha):
+    if db.query(Turno.id).filter(
+        Turno.tenant_id == tenant_id, Turno.recorrido_id == recorrido_id,
+        Turno.fecha == fecha, Turno.id != turno.id,
+    ).first():
+      raise Conflicto("Esa ruta ya tiene un turno programado ese día")
   equipo = data.repartidores
   if equipo is not None:
     _validar_equipo(db, tenant_id, equipo)
   ids = [e.user_id for e in equipo] if equipo is not None else [r.user_id for r in turno.repartidores]
-  choque = _conflicto_de_horario(db, tenant_id, turno.fecha, desde, hasta, ids, excluir_turno_id=turno.id)
+  choque = _conflicto_de_horario(db, tenant_id, fecha, desde, hasta, ids, excluir_turno_id=turno.id)
   if choque:
     raise Conflicto(choque)
 
+  turno.recorrido_id, turno.fecha = recorrido_id, fecha
   turno.hora_desde, turno.hora_hasta = desde, hasta
   if "nota" in data.model_fields_set:
     turno.nota = data.nota
