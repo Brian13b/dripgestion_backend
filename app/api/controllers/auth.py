@@ -23,7 +23,7 @@ def login_access_token(request: Request, db: Session = Depends(get_db), form_dat
     except ValueError as e:
         status_code = (
             status.HTTP_400_BAD_REQUEST
-            if "inactivo" in str(e) or "suspendida" in str(e)
+            if "inactivo" in str(e) or "suspendido" in str(e)
             else status.HTTP_401_UNAUTHORIZED
         )
         raise HTTPException(status_code=status_code, detail=str(e))

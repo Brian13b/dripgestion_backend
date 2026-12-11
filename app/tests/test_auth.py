@@ -1,6 +1,6 @@
 """Autenticación, sesiones (token_version) y estados de usuario / empresa."""
 from app.models.user import UserRole
-from app.tests.conftest import (PASSWORD, bug, crear_tenant, crear_usuario, login)
+from app.tests.conftest import (PASSWORD, crear_tenant, crear_usuario, login)
 
 LOGIN = "/api/v1/auth/login/access-token"
 
@@ -51,7 +51,6 @@ def test_login_empresa_suspendida_es_rechazado_con_mensaje_claro(db, mundo):
     assert "suspendido" in res.json()["detail"]
 
 
-@bug("BUG-14", "el controller busca 'suspendida' pero el mensaje dice 'suspendido': devuelve 401 en vez de 400")
 def test_login_empresa_suspendida_devuelve_400(db, mundo):
     suspendida = crear_tenant(db, "Susp", "susp", activo=False)
     crear_usuario(db, suspendida.id, "admin_susp")
