@@ -25,3 +25,8 @@ class Tenant(Base):
     is_active = Column(Boolean, default=True)
     # Módulo opcional: cada empresa lo activa si trabaja con pedidos previos.
     pedidos_activos = Column(Boolean, nullable=False, default=False, server_default=false())
+
+    # Datos fiscales: los carga solo el superadmin y no salen en los endpoints públicos.
+    razon_social = Column(String, nullable=True)
+    cuit = Column(String(11), nullable=True)
+    condicion_iva = Column(String(25), nullable=True)
