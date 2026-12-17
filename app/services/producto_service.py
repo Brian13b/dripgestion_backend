@@ -1,5 +1,7 @@
+from fastapi import UploadFile
 from sqlalchemy.orm import Session
 from app.crud import crud_producto
+from app.services import cloudinary_service, imagenes
 from app.schemas.producto import (ProductoCreate, ProductoUpdate, TipoEnvaseCreate, TipoEnvaseUpdate)
 
 
@@ -123,3 +125,64 @@ def alternar_estado_producto(db: Session, producto_id: int, tenant_id: int):
 
   producto.activo = not producto.activo
   return crud_producto.update_producto_db(db, producto)
+
+
+# --- IMAGENES ---
+def _carpeta(tenant_id: int, tipo: str) -> str:
+  return f"drip_gestion/tenants/tenant_{tenant_id}/{tipo}"
+
+
+def _guardar_imagen(db: Session, fila, tenant_id: int, archivo: UploadFile, tipo: str):
+  """Sube la nueva imagen PRIMERO y borra la anterior recien con la base ya guardada.
+
+  Si la subida falla, la fila conserva la imagen que tenia; si falla el borrado, solo queda
+  una imagen huerfana en la nube.
+  """
+  imagenes.validar_imagen(archivo)
+  nueva = cloudinary_service.subir_imagen(archivo, _carpeta(tenant_id, tipo))
+  anterior = fila.imagen_public_id
+  fila.imagen_url, fila.imagen_public_id = nueva["url"], nueva["public_id"]
+  db.commit()
+  db.refresh(fila)
+  if anterior and anterior != nueva["public_id"]:
+    cloudinary_service.borrar_imagen(anterior)
+  return fila
+
+
+def _quitar_imagen(db: Session, fila):
+  anterior = fila.imagen_public_id
+  fila.imagen_url = fila.imagen_public_id = None
+  db.commit()
+  db.refresh(fila)
+  cloudinary_service.borrar_imagen(anterior)
+  return fila
+
+
+def _producto(db: Session, producto_id: int, tenant_id: int):
+  producto = crud_producto.get_producto_by_id(db, producto_id, tenant_id)
+  if not producto:
+    raise ValueError("Producto no encontrado")
+  return producto
+
+
+def _tipo_envase(db: Session, tipo_envase_id: int, tenant_id: int):
+  tipo = crud_producto.get_tipo_envase_by_id(db, tipo_envase_id, tenant_id)
+  if not tipo:
+    raise ValueError("Tipo de envase no encontrado")
+  return tipo
+
+
+def subir_imagen_producto(db: Session, producto_id: int, tenant_id: int, archivo: UploadFile):
+  return _guardar_imagen(db, _producto(db, producto_id, tenant_id), tenant_id, archivo, "productos")
+
+
+def quitar_imagen_producto(db: Session, producto_id: int, tenant_id: int):
+  return _quitar_imagen(db, _producto(db, producto_id, tenant_id))
+
+
+def subir_imagen_tipo_envase(db: Session, tipo_envase_id: int, tenant_id: int, archivo: UploadFile):
+  return _guardar_imagen(db, _tipo_envase(db, tipo_envase_id, tenant_id), tenant_id, archivo, "envases")
+
+
+def quitar_imagen_tipo_envase(db: Session, tipo_envase_id: int, tenant_id: int):
+  return _quitar_imagen(db, _tipo_envase(db, tipo_envase_id, tenant_id))

@@ -6,9 +6,11 @@ from sqlalchemy.orm import Session
 
 from app.core.timezone import hoy_local
 from app.models.cliente import Cliente
+from app.services.imagenes import miniatura
 from app.models.logistica import Recorrido
 from app.models.pedido import EstadoPedido, Pedido
 from app.models.producto import Producto
+from app.models.tenant import Tenant
 from app.schemas.pedido import PedidoCreate, PedidoDatos
 
 ABIERTOS = (EstadoPedido.PENDIENTE, EstadoPedido.CONFIRMADO)
@@ -22,6 +24,14 @@ TRANSICIONES = {
 
 class PedidoNoEncontrado(ValueError):
     pass
+
+
+class PedidosInactivos(ValueError):
+    """La empresa no tiene el módulo de pedidos activado."""
+
+
+# Tope de pedidos abiertos por cliente desde el portal: evita llenar el sistema por error o a propósito.
+MAX_ABIERTOS_PORTAL = 10
 
 
 def _productos(db: Session, tenant_id: int) -> dict:
@@ -53,6 +63,7 @@ def _salida(db: Session, tenant_id: int, filas: list[tuple[Pedido, str]]) -> lis
                 "cantidad": item["cantidad"],
                 "precio": producto.precio_actual if producto else 0,
                 "activo": bool(producto and producto.activo),
+                "imagen_miniatura": miniatura(producto.imagen_url) if producto else None,
             })
         salida.append({
             "id": pedido.id,
@@ -181,7 +192,80 @@ def carga_del_camion(db: Session, tenant_id: int, fecha: date, recorrido_id: Opt
             totales[item["producto_id"]] = totales.get(item["producto_id"], 0) + item["cantidad"]
     productos = _productos(db, tenant_id)
     carga = [
-        {"producto_id": pid, "nombre": productos[pid].nombre if pid in productos else "Producto", "cantidad": cant}
+        {
+            "producto_id": pid,
+            "nombre": productos[pid].nombre if pid in productos else "Producto",
+            "cantidad": cant,
+            "imagen_miniatura": miniatura(productos[pid].imagen_url) if pid in productos else None,
+        }
         for pid, cant in totales.items()
     ]
     return sorted(carga, key=lambda i: i["nombre"])
+
+
+# ─── Portal del cliente ───────────────────────────────────────────────────────
+def _cliente_del_usuario(db: Session, user_id: int, tenant_id: int) -> Cliente:
+    if not db.query(Tenant.pedidos_activos).filter(Tenant.id == tenant_id).scalar():
+        raise PedidosInactivos("Esta distribuidora todavía no recibe pedidos desde la app")
+    cliente = db.query(Cliente).filter(Cliente.user_id == user_id, Cliente.tenant_id == tenant_id).first()
+    if not cliente:
+        raise PedidoNoEncontrado("Perfil de cliente no encontrado")
+    return cliente
+
+
+def catalogo_portal(db: Session, user_id: int, tenant_id: int) -> list[dict]:
+    _cliente_del_usuario(db, user_id, tenant_id)
+    productos = (
+        db.query(Producto).filter(Producto.tenant_id == tenant_id, Producto.activo.is_(True))
+        .order_by(Producto.nombre).all()
+    )
+    return [
+        {
+            "id": p.id, "nombre": p.nombre, "precio": p.precio_actual,
+            "es_retornable": bool(p.es_retornable), "imagen_miniatura": miniatura(p.imagen_url),
+        }
+        for p in productos
+    ]
+
+
+def pedidos_del_cliente(db: Session, user_id: int, tenant_id: int) -> list[dict]:
+    cliente = _cliente_del_usuario(db, user_id, tenant_id)
+    abiertos = listar(db, tenant_id, list(ABIERTOS), cliente.id)
+    recientes = listar(
+        db, tenant_id, [EstadoPedido.ENTREGADO, EstadoPedido.RECHAZADO, EstadoPedido.CANCELADO], cliente.id
+    )[:10]
+    return abiertos + recientes
+
+
+def crear_desde_portal(db: Session, datos: PedidoDatos, user_id: int, tenant_id: int) -> dict:
+    cliente = _cliente_del_usuario(db, user_id, tenant_id)
+    if datos.fecha_entrega < hoy_local():
+        raise ValueError("La fecha de entrega no puede ser anterior a hoy")
+    # El cliente fija la fila para que dos pedidos simultáneos no superen el tope.
+    db.query(Cliente.id).filter(Cliente.id == cliente.id).with_for_update().first()
+    abiertos = (
+        db.query(Pedido.id)
+        .filter(Pedido.cliente_id == cliente.id, Pedido.tenant_id == tenant_id, Pedido.estado.in_(ABIERTOS))
+        .count()
+    )
+    if abiertos >= MAX_ABIERTOS_PORTAL:
+        raise ValueError("Tenés demasiados pedidos abiertos. Esperá a que se entreguen o cancelá alguno")
+    pedido = Pedido(
+        tenant_id=tenant_id, cliente_id=cliente.id, fecha_entrega=datos.fecha_entrega,
+        estado=EstadoPedido.PENDIENTE, items=_items(db, tenant_id, datos), nota=datos.nota, creado_por=user_id,
+    )
+    db.add(pedido)
+    db.commit()
+    return _uno(db, tenant_id, pedido)
+
+
+def cancelar_desde_portal(db: Session, pedido_id: int, user_id: int, tenant_id: int) -> dict:
+    cliente = _cliente_del_usuario(db, user_id, tenant_id)
+    pedido = _pedido(db, pedido_id, tenant_id)
+    if pedido.cliente_id != cliente.id:
+        raise PedidoNoEncontrado("Pedido no encontrado")  # no se revela que existe
+    if pedido.estado != EstadoPedido.PENDIENTE:
+        raise ValueError("Solo podés cancelar un pedido que todavía no fue confirmado. Contactá a la distribuidora")
+    pedido.estado = EstadoPedido.CANCELADO
+    db.commit()
+    return _uno(db, tenant_id, pedido)

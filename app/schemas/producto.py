@@ -1,7 +1,8 @@
 from typing import Annotated, Optional
 from app.db.types import DINERO_MAXIMO
 from app.models.producto import UnidadMedida
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from app.services.imagenes import miniatura
+from pydantic import BaseModel, Field, StringConstraints, computed_field, field_validator
 
 # Reglas de lo que ENTRA (BUG-15). Los schemas de respuesta no las usan, para que un
 # dato viejo que no las cumpla se pueda seguir leyendo y corrigiendo.
@@ -37,6 +38,12 @@ class TipoEnvaseUpdate(BaseModel):
 class TipoEnvaseResponse(TipoEnvaseBase):
   id: int
   tenant_id: int
+  imagen_url: Optional[str] = None
+
+  @computed_field
+  @property
+  def imagen_miniatura(self) -> Optional[str]:
+    return miniatura(self.imagen_url)
 
   class Config:
     from_attributes = True
@@ -50,6 +57,8 @@ class ProductoBase(BaseModel):
   unidad_medida: UnidadMedida = UnidadMedida.UNIDAD
   es_retornable: bool = False
   tipo_envase_id: Optional[int] = None
+  controla_stock: bool = False
+  stock_minimo: int = Field(default=0, ge=0, le=1_000_000)
 
 class ProductoCreate(ProductoBase):
   nombre: Texto
@@ -64,14 +73,22 @@ class ProductoUpdate(BaseModel):
   unidad_medida: Optional[UnidadMedida] = None
   es_retornable: Optional[bool] = None
   tipo_envase_id: Optional[int] = None
+  controla_stock: Optional[bool] = None
+  stock_minimo: Optional[int] = Field(default=None, ge=0, le=1_000_000)
 
   _no_nulos = field_validator(
-      "nombre", "codigo", "precio_actual", "activo", "unidad_medida", "es_retornable", mode="before"
+      "nombre", "codigo", "precio_actual", "activo", "unidad_medida", "es_retornable", "controla_stock", "stock_minimo", mode="before"
   )(_no_nulo)
 
 class ProductoResponse(ProductoBase):
   id: int
   tenant_id: int
+  imagen_url: Optional[str] = None
+
+  @computed_field
+  @property
+  def imagen_miniatura(self) -> Optional[str]:
+    return miniatura(self.imagen_url)
   tipo_envase: Optional[TipoEnvaseResponse] = None
 
   class Config:

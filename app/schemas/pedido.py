@@ -22,6 +22,18 @@ class PedidoCreate(PedidoDatos):
     confirmar: bool = False
 
 
+class PedidoPortalCreate(PedidoDatos):
+    """Pedido que hace el cliente desde su portal: siempre queda pendiente de confirmación."""
+
+
+class ProductoPortal(BaseModel):
+    id: int
+    nombre: str
+    precio: float
+    es_retornable: bool
+    imagen_miniatura: Optional[str] = None
+
+
 class PedidoEstadoNuevo(BaseModel):
     # "entregado" no se pide a mano: lo pone la entrega.
     estado: Literal["confirmado", "rechazado", "cancelado"]
@@ -33,6 +45,7 @@ class ItemPedidoResponse(BaseModel):
     cantidad: int
     precio: float
     activo: bool
+    imagen_miniatura: Optional[str] = None
 
 
 class PedidoResponse(BaseModel):
@@ -51,3 +64,4 @@ class CargaItem(BaseModel):
     producto_id: int
     nombre: str
     cantidad: int
+    imagen_miniatura: Optional[str] = None

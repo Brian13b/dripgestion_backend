@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 from app.api import deps
 from app.crud import crud_producto
@@ -6,6 +6,7 @@ from app.db.session import get_db
 from app.models.user import User
 from app.schemas.producto import (ProductoCreate, ProductoResponse, ProductoUpdate, TipoEnvaseCreate, TipoEnvaseResponse, TipoEnvaseUpdate)
 from app.services import producto_service
+from app.services.imagenes import ImagenInvalida
 
 router = APIRouter()
 
@@ -118,3 +119,36 @@ def toggle_activo(
     )
   except ValueError as e:
     raise HTTPException(status_code=404, detail=str(e))
+
+
+# --- IMAGENES (Cloudinary) ---
+def _imagen(operacion, *args):
+  """Traduce los errores de negocio de las operaciones de imagen a HTTP."""
+  try:
+    return operacion(*args)
+  except ImagenInvalida as e:
+    raise HTTPException(status_code=e.status, detail=str(e))
+  except ValueError as e:
+    raise HTTPException(status_code=404, detail=str(e))
+  except Exception:
+    raise HTTPException(status_code=500, detail="Error al subir la imagen a la nube")
+
+
+@router.post("/{producto_id}/imagen", response_model=ProductoResponse)
+def subir_imagen_producto(producto_id: int, file: UploadFile = File(...), db: Session = Depends(get_db), current_admin: User = Depends(deps.get_current_admin)):
+  return _imagen(producto_service.subir_imagen_producto, db, producto_id, current_admin.tenant_id, file)
+
+
+@router.delete("/{producto_id}/imagen", response_model=ProductoResponse)
+def quitar_imagen_producto(producto_id: int, db: Session = Depends(get_db), current_admin: User = Depends(deps.get_current_admin)):
+  return _imagen(producto_service.quitar_imagen_producto, db, producto_id, current_admin.tenant_id)
+
+
+@router.post("/tipos-envase/{tipo_envase_id}/imagen", response_model=TipoEnvaseResponse)
+def subir_imagen_tipo_envase(tipo_envase_id: int, file: UploadFile = File(...), db: Session = Depends(get_db), current_admin: User = Depends(deps.get_current_admin)):
+  return _imagen(producto_service.subir_imagen_tipo_envase, db, tipo_envase_id, current_admin.tenant_id, file)
+
+
+@router.delete("/tipos-envase/{tipo_envase_id}/imagen", response_model=TipoEnvaseResponse)
+def quitar_imagen_tipo_envase(tipo_envase_id: int, db: Session = Depends(get_db), current_admin: User = Depends(deps.get_current_admin)):
+  return _imagen(producto_service.quitar_imagen_tipo_envase, db, tipo_envase_id, current_admin.tenant_id)
