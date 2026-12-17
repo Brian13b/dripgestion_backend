@@ -9,8 +9,8 @@ from app.services import cliente_service, historial_cliente_service
 router = APIRouter()
 
 @router.get("", response_model=schemas.ClienteListResponse)
-def read_clientes(db: Session = Depends(get_db), skip: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=500), current_user: models.user.User = Depends(deps.get_current_staff)):
-    return cliente_service.obtener_clientes_paginados(db, current_user.tenant_id, skip, limit)
+def read_clientes(db: Session = Depends(get_db), skip: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=500), estado: str = Query("activos", pattern="^(activos|inactivos|todos)$"), current_user: models.user.User = Depends(deps.get_current_staff)):
+    return cliente_service.obtener_clientes_paginados(db, current_user.tenant_id, skip, limit, estado)
 
 @router.post("", response_model=schemas.ClienteResponse)
 def create_cliente(cliente_in: schemas.ClienteCreate, db: Session = Depends(get_db), current_user: models.user.User = Depends(deps.get_current_staff)):
@@ -48,5 +48,21 @@ def delete_cliente(cliente_id: int, db: Session = Depends(get_db), current_user:
         return {"message": "Cliente eliminado exitosamente"}
     except cliente_service.ClienteConHistorialError as e:
         raise HTTPException(status_code=409, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+@router.post("/{cliente_id}/baja", response_model=schemas.ClienteResponse)
+def dar_de_baja(cliente_id: int, db: Session = Depends(get_db), current_user: models.user.User = Depends(deps.get_current_admin)):
+    try:
+        return cliente_service.dar_de_baja_cliente(db, cliente_id, current_user.tenant_id)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+@router.post("/{cliente_id}/reactivar", response_model=schemas.ClienteResponse)
+def reactivar(cliente_id: int, db: Session = Depends(get_db), current_user: models.user.User = Depends(deps.get_current_admin)):
+    try:
+        return cliente_service.reactivar_cliente(db, cliente_id, current_user.tenant_id)
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))

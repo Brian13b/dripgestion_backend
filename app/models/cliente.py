@@ -1,7 +1,7 @@
 import enum
 from app.db.base import Base
 from app.db.types import Dinero
-from sqlalchemy import Boolean, Column, Enum, Float, ForeignKey, Integer, JSON, String
+from sqlalchemy import true, Boolean, Column, Enum, Float, ForeignKey, Integer, JSON, String
 from sqlalchemy.orm import relationship
 
 class CondicionIVA(str, enum.Enum):
@@ -48,6 +48,9 @@ class Cliente(Base):
 
   # Logística
   orden_visita_default = Column(Integer, default=0)
+
+  # Baja lógica: el cliente deja de aparecer y de entrar al portal, pero su historial se conserva.
+  activo = Column(Boolean, nullable=False, default=True, server_default=true(), index=True)
 
   # Relación inversa
   usuario = relationship("app.models.user.User", backref="perfil_cliente")

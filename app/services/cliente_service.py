@@ -75,9 +75,13 @@ def crear_cliente_con_acceso(
   return cliente_db
 
 def obtener_clientes_paginados(
-    db: Session, tenant_id: int, skip: int = 0, limit: int = 100
+    db: Session, tenant_id: int, skip: int = 0, limit: int = 100, estado: str = "activos"
 ):
   query = db.query(Cliente).filter(Cliente.tenant_id == tenant_id)
+  if estado == "activos":
+    query = query.filter(Cliente.activo.is_(True))
+  elif estado == "inactivos":
+    query = query.filter(Cliente.activo.is_(False))
   total = query.count()
   items = query.offset(skip).limit(limit).all()
 
@@ -211,3 +215,38 @@ def eliminar_cliente(db: Session, cliente_id: int, tenant_id: int):
     db.delete(usuario)
 
   db.commit()
+
+
+def _cliente_y_usuario(db: Session, cliente_id: int, tenant_id: int):
+  cliente = (
+      db.query(Cliente)
+      .filter(Cliente.id == cliente_id, Cliente.tenant_id == tenant_id)
+      .first()
+  )
+  if not cliente:
+    raise ValueError("Cliente no encontrado")
+  usuario = db.query(User).filter(User.id == cliente.user_id).first() if cliente.user_id else None
+  return cliente, usuario
+
+
+def dar_de_baja_cliente(db: Session, cliente_id: int, tenant_id: int):
+  """Baja lógica: el cliente se oculta, sale de los recorridos y pierde el acceso al portal.
+
+  El historial (movimientos, pedidos, cargos) queda intacto, así la caja sigue cerrando.
+  """
+  cliente, usuario = _cliente_y_usuario(db, cliente_id, tenant_id)
+  cliente.activo = False
+  if usuario:
+    usuario.is_active = False
+  crud_logistica.quitar_cliente_de_recorridos(db, cliente.id, tenant_id)
+  db.commit()
+  return obtener_cliente_por_id(db, cliente_id, tenant_id)
+
+
+def reactivar_cliente(db: Session, cliente_id: int, tenant_id: int):
+  cliente, usuario = _cliente_y_usuario(db, cliente_id, tenant_id)
+  cliente.activo = True
+  if usuario:
+    usuario.is_active = True
+  db.commit()
+  return obtener_cliente_por_id(db, cliente_id, tenant_id)

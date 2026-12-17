@@ -104,6 +104,7 @@ class ClienteResponse(ClienteBase):
   stock_envases: Dict[str, Any] = {}
   envases_detalle: List[EnvaseSaldoItem] = []
   orden_visita_default: int
+  activo: bool = True
   ultima_visita: Optional[datetime] = None
   user_id: Optional[int] = Field(default=None, exclude=True)
 

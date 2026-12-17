@@ -14,10 +14,10 @@ from app.models.logistica import Recorrido
 
 
 def count_clientes_activos(db: Session, tenant_id: int):
-    return db.query(cliente.Cliente).filter(cliente.Cliente.tenant_id == tenant_id).count()
+    return db.query(cliente.Cliente).filter(cliente.Cliente.tenant_id == tenant_id, cliente.Cliente.activo.is_(True)).count()
 
 def get_all_clientes_for_envases(db: Session, tenant_id: int):
-    return db.query(cliente.Cliente).filter(cliente.Cliente.tenant_id == tenant_id).all()
+    return db.query(cliente.Cliente).filter(cliente.Cliente.tenant_id == tenant_id, cliente.Cliente.activo.is_(True)).all()
 
 def get_saldos_pendientes_totales(db: Session, tenant_id: int):
     return db.query(func.sum(cliente.Cliente.saldo_dinero)).filter(

@@ -221,3 +221,36 @@ def test_la_lista_de_clientes_devuelve_la_zona(mundo):
 def test_el_repartidor_no_puede_eliminar_clientes(mundo):
     res = mundo.client.delete(f"{API}/clientes/{mundo.cli_a.id}", headers=mundo.h_rep_a)
     assert res.status_code == 403
+
+
+# ─── Baja lógica ──────────────────────────────────────────────────────────────
+def _con_historial(mundo):
+    mov = {"cliente_id": mundo.cli_a.id, "detalles": {str(mundo.soda_a.id): {"entregado": 1}}, "monto_total": 100, "monto_cobrado": 0, "metodo_pago": "cta_corriente"}
+    assert mundo.client.post(f"{API}/logistica/movimientos", json=mov, headers=mundo.h_admin_a).status_code == 200
+
+
+def test_baja_logica_conserva_historial_y_oculta_al_cliente(db, mundo):
+    _con_historial(mundo)
+    res = mundo.client.post(f"{API}/clientes/{mundo.cli_a.id}/baja", headers=mundo.h_admin_a)
+    assert res.status_code == 200 and res.json()["activo"] is False
+    ids = [c["id"] for c in mundo.client.get(f"{API}/clientes", headers=mundo.h_admin_a).json()["items"]]
+    assert mundo.cli_a.id not in ids
+    ids = [c["id"] for c in mundo.client.get(f"{API}/clientes?estado=inactivos", headers=mundo.h_admin_a).json()["items"]]
+    assert ids == [mundo.cli_a.id]
+    assert mundo.client.get("/api/v1/logistica/historial", headers=mundo.h_admin_a).json()[0]["cliente"] == "Kiosco A"
+
+
+def test_baja_logica_corta_el_acceso_al_portal_y_reactivar_lo_devuelve(db, mundo):
+    usuario = db.get(User, mundo.cli_a.user_id)
+    assert mundo.client.post(f"{API}/clientes/{mundo.cli_a.id}/baja", headers=mundo.h_admin_a).status_code == 200
+    db.expire_all()
+    assert db.get(User, usuario.id).is_active is False
+    res = mundo.client.post(f"{API}/clientes/{mundo.cli_a.id}/reactivar", headers=mundo.h_admin_a)
+    assert res.status_code == 200 and res.json()["activo"] is True
+    db.expire_all()
+    assert db.get(User, usuario.id).is_active is True
+
+
+def test_baja_y_reactivar_son_solo_del_admin_de_la_empresa(mundo):
+    assert mundo.client.post(f"{API}/clientes/{mundo.cli_a.id}/baja", headers=mundo.h_admin_b).status_code == 404
+    assert mundo.client.post(f"{API}/clientes/{mundo.cli_a.id}/baja", headers=mundo.h_rep_a).status_code == 403
