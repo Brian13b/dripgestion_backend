@@ -89,6 +89,8 @@ def create_producto(db: Session, prod_in: ProductoCreate, tenant_id: int):
       unidad_medida=prod_in.unidad_medida.value,
       es_retornable=prod_in.es_retornable,
       tipo_envase_id=prod_in.tipo_envase_id if prod_in.es_retornable else None,
+      controla_stock=prod_in.controla_stock,
+      stock_minimo=prod_in.stock_minimo,
   )
   db.add(nuevo_producto)
   db.commit()

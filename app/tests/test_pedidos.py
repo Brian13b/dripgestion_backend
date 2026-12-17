@@ -74,7 +74,7 @@ def test_crear_muestra_nombres_total_y_estado(m):
     assert res.status_code == 200, res.text
     pedido = res.json()
     assert pedido["estado"] == "pendiente" and pedido["cliente_nombre"] == "Kiosco A"
-    assert pedido["items"] == [{"producto_id": m.agua_a.id, "nombre": "Agua 20L", "cantidad": 3, "precio": 3500, "activo": True}]
+    assert pedido["items"] == [{"producto_id": m.agua_a.id, "nombre": "Agua 20L", "cantidad": 3, "precio": 3500, "activo": True, "imagen_miniatura": None}]
     assert pedido["total_estimado"] == 10500 and pedido["nota"] == "Tocar timbre" and pedido["atrasado"] is False
 
 
@@ -221,3 +221,73 @@ def test_no_se_elimina_un_cliente_con_pedidos(m):
     _crear(m, cliente=otro)
 
     assert m.client.delete(f"{API}/clientes/{otro.id}", headers=m.h_admin_a).status_code == 409
+
+
+# ─── Pedidos desde el portal del cliente ──────────────────────────────────────
+@pytest.fixture
+def portal(m):
+    from app.tests.conftest import login
+    return login(m.client, m.cli_a.telefono, m.ta.id, password="1234")
+
+
+def test_el_cliente_ve_el_catalogo_activo_con_precio(m, portal):
+    crear_producto(m.db, m.ta.id, codigo="VIEJO", nombre="Viejo", activo=False)
+    res = m.client.get(f"{API}/portal/catalogo", headers=portal)
+    assert res.status_code == 200
+    nombres = {p["nombre"] for p in res.json()}
+    assert "Viejo" not in nombres and m.agua_a.nombre in nombres
+    assert all({"id", "precio", "imagen_miniatura"} <= set(p) for p in res.json())
+
+
+def test_el_cliente_crea_un_pedido_que_queda_pendiente(m, portal):
+    res = m.client.post(f"{API}/portal/pedidos", json={"fecha_entrega": "2026-12-12", "items": [{"producto_id": m.agua_a.id, "cantidad": 2}], "nota": "Portón verde"}, headers=portal)
+    assert res.status_code == 200, res.text
+    pedido = res.json()
+    assert pedido["estado"] == "pendiente" and pedido["cliente_id"] == m.cli_a.id and pedido["total_estimado"] == 7000
+    # el admin lo ve en su lista
+    admin = m.client.get(f"{API}/pedidos", params={"estado": "pendiente"}, headers=m.h_admin_a).json()
+    assert [p["id"] for p in admin] == [pedido["id"]]
+
+
+def test_no_se_pide_para_una_fecha_pasada_ni_un_producto_ajeno(m, portal):
+    item = [{"producto_id": m.agua_a.id, "cantidad": 1}]
+    assert m.client.post(f"{API}/portal/pedidos", json={"fecha_entrega": "2026-12-09", "items": item}, headers=portal).status_code == 400
+    ajeno = crear_producto(m.db, m.tb.id, codigo="X1", nombre="De otra empresa")
+    assert m.client.post(f"{API}/portal/pedidos", json={"fecha_entrega": "2026-12-12", "items": [{"producto_id": ajeno.id, "cantidad": 1}]}, headers=portal).status_code == 400
+
+
+def test_el_cliente_solo_ve_y_cancela_sus_pedidos(m, portal):
+    from app.tests.conftest import login
+    mio = m.client.post(f"{API}/portal/pedidos", json={"fecha_entrega": "2026-12-12", "items": [{"producto_id": m.agua_a.id, "cantidad": 1}]}, headers=portal).json()
+    otro_cliente = crear_cliente_db(m.db, m.ta.id, nombre="Otro", telefono="2615559999")
+    ajeno = _crear(m, cliente=otro_cliente, confirmar=False).json()
+    assert [p["id"] for p in m.client.get(f"{API}/portal/pedidos", headers=portal).json()] == [mio["id"]]
+    assert m.client.post(f"{API}/portal/pedidos/{ajeno['id']}/cancelar", headers=portal).status_code == 404
+    res = m.client.post(f"{API}/portal/pedidos/{mio['id']}/cancelar", headers=portal)
+    assert res.status_code == 200 and res.json()["estado"] == "cancelado"
+
+
+def test_un_pedido_confirmado_no_se_cancela_desde_el_portal(m, portal):
+    mio = m.client.post(f"{API}/portal/pedidos", json={"fecha_entrega": "2026-12-12", "items": [{"producto_id": m.agua_a.id, "cantidad": 1}]}, headers=portal).json()
+    assert m.client.post(f"{API}/pedidos/{mio['id']}/estado", json={"estado": "confirmado"}, headers=m.h_admin_a).status_code == 200
+    res = m.client.post(f"{API}/portal/pedidos/{mio['id']}/cancelar", headers=portal)
+    assert res.status_code == 400 and "confirmado" in res.json()["detail"]
+
+
+def test_hay_un_tope_de_pedidos_abiertos(m, portal):
+    cuerpo = {"fecha_entrega": "2026-12-12", "items": [{"producto_id": m.agua_a.id, "cantidad": 1}]}
+    for _ in range(pedido_service.MAX_ABIERTOS_PORTAL):
+        assert m.client.post(f"{API}/portal/pedidos", json=cuerpo, headers=portal).status_code == 200
+    assert m.client.post(f"{API}/portal/pedidos", json=cuerpo, headers=portal).status_code == 400
+
+
+def test_sin_el_modulo_activo_el_portal_no_recibe_pedidos(m, portal):
+    m.ta.pedidos_activos = False
+    m.db.commit()
+    assert m.client.get(f"{API}/portal/catalogo", headers=portal).status_code == 403
+    assert m.client.get(f"{API}/portal/mi-cuenta", headers=portal).json()["pedidos_activos"] is False
+
+
+def test_el_personal_no_usa_los_pedidos_del_portal(m):
+    assert m.client.get(f"{API}/portal/catalogo", headers=m.h_admin_a).status_code == 403
+    assert m.client.get(f"{API}/portal/mi-cuenta", headers=m.h_admin_a).status_code in (200, 404)

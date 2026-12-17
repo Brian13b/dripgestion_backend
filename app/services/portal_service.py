@@ -1,6 +1,7 @@
 from app.services.cargos_historial import cargos_del_cliente
 from app.core.timezone import a_local
 from app.crud import crud_portal
+from app.models.tenant import Tenant
 from sqlalchemy.orm import Session
 
 def obtener_datos_mi_cuenta(db: Session, user_id: int, tenant_id: int):
@@ -96,4 +97,7 @@ def obtener_datos_mi_cuenta(db: Session, user_id: int, tenant_id: int):
       "detalle_envases": cliente.stock_envases,
       "envases_detalle": envases_detalle,
       "ultimos_movimientos": ultimos_movimientos,
+      "pedidos_activos": bool(
+          db.query(Tenant.pedidos_activos).filter(Tenant.id == tenant_id).scalar()
+      ),
   }

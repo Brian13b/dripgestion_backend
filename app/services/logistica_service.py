@@ -11,7 +11,7 @@ from app.models.logistica import Recorrido
 from app.models.producto import Producto, TipoEnvase
 from app.models.user import UserRole
 from app.services.errores import ErrorInterno, NoEncontrado, PermisoDenegado  # noqa: F401  (re-exportados)
-from app.services import turno_service
+from app.services import stock_service, turno_service
 from app.schemas.logistica import MovimientoCreate, PagoManualCreate
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
@@ -276,6 +276,7 @@ def registrar_entrega(
         "visita_excepcional": es_excepcion,
     }
     movimiento_creado = crud_logistica.create_movimiento(db, mov_data)
+    stock_service.descontar_entrega(db, tenant_id, movimiento_creado, current_user, mov_in.recorrido_id)
     # Solo cobrar o retirar envases no entrega el pedido: sigue confirmado.
     if mov_in.pedido_ids:
       entrego = any(
