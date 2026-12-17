@@ -18,6 +18,12 @@ class Settings(BaseSettings):
 
     REDIS_URL: Optional[str] = None
 
+    # Avisos push (Web Push). Se generan una vez con `python scripts/generar_claves_vapid.py`.
+    # Sin las dos claves el servicio de avisos queda apagado.
+    VAPID_PUBLIC_KEY: Optional[str] = None
+    VAPID_PRIVATE_KEY: Optional[str] = None
+    VAPID_SUBJECT: str = "mailto:soporte@dripgestion.app"
+
     # Zona horaria del negocio: define qué es "hoy" y dónde cortan el día y el mes
     # en historial, caja y dashboard (la base guarda los instantes en UTC).
     APP_TIMEZONE: str = "America/Argentina/Buenos_Aires"

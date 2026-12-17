@@ -14,10 +14,55 @@ from app.core.timezone import hoy_local
 from app.models.logistica import Recorrido, Turno, TurnoRepartidor
 from app.models.user import User, UserRole
 from app.schemas.logistica import ProgramarTurnos, TurnoCreate, TurnoRepartidorIn, TurnoUpdate
+from app.services import push_service
 from app.services.errores import Conflicto, NoEncontrado
 
 MAX_DIAS_PROGRAMACION = 366
 MAX_DIAS_CONSULTA = 93
+
+
+DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+URL_AVISOS = "/calendario"
+
+
+def _cuando(fecha: date, desde: time, hasta: time) -> str:
+  return f"{DIAS[fecha.weekday()]} {fecha:%d/%m} de {desde:%H:%M} a {hasta:%H:%M}"
+
+
+def _foto(turno: Turno) -> dict:
+  """Lo que un repartidor ve de su turno: sirve para comparar antes y despues de editarlo."""
+  return {
+      "cuando": (turno.recorrido_id, turno.fecha, turno.hora_desde, turno.hora_hasta),
+      "texto": _cuando(turno.fecha, turno.hora_desde, turno.hora_hasta),
+      "roles": {r.user_id: r.rol.value for r in turno.repartidores},
+  }
+
+
+def _nombre_ruta(db: Session, tenant_id: int, recorrido_id: int) -> str:
+  return db.query(Recorrido.nombre).filter(Recorrido.id == recorrido_id, Recorrido.tenant_id == tenant_id).scalar() or "una ruta"
+
+
+def _rol_texto(rol: str) -> str:
+  return "conductor" if rol == "conductor" else "ayudante"
+
+
+def _avisar_alta(db: Session, tenant_id: int, turno: Turno) -> None:
+  ruta = _nombre_ruta(db, tenant_id, turno.recorrido_id)
+  texto = _cuando(turno.fecha, turno.hora_desde, turno.hora_hasta)
+  for r in turno.repartidores:
+    push_service.avisar(db, tenant_id, [r.user_id], "Nuevo turno asignado", f"{ruta}: {texto}, como {_rol_texto(r.rol.value)}.", URL_AVISOS)
+
+
+def _avisar_cambios(db: Session, tenant_id: int, antes: dict, turno: Turno) -> None:
+  despues = _foto(turno)
+  ruta = _nombre_ruta(db, tenant_id, turno.recorrido_id)
+  for uid, rol in despues["roles"].items():
+    if uid not in antes["roles"]:
+      push_service.avisar(db, tenant_id, [uid], "Nuevo turno asignado", f"{ruta}: {despues['texto']}, como {_rol_texto(rol)}.", URL_AVISOS)
+    elif antes["cuando"] != despues["cuando"] or antes["roles"][uid] != rol:
+      push_service.avisar(db, tenant_id, [uid], "Cambió tu turno", f"{ruta}: ahora es {despues['texto']}, como {_rol_texto(rol)}.", URL_AVISOS)
+  for uid in set(antes["roles"]) - set(despues["roles"]):
+    push_service.avisar(db, tenant_id, [uid], "Te sacaron de un turno", f"{ruta}: {antes['texto']} ya no es tuyo.", URL_AVISOS)
 
 
 def _validar_equipo(db: Session, tenant_id: int, equipo: List[TurnoRepartidorIn]) -> dict:
@@ -156,11 +201,14 @@ def crear_turno(db: Session, tenant_id: int, data: TurnoCreate) -> dict:
   _agregar_equipo(turno, data.repartidores)
   db.add(turno)
   db.commit()
-  return _con_nombre(db, tenant_id, [obtener_turno(db, tenant_id, turno.id)])[0]
+  turno = obtener_turno(db, tenant_id, turno.id)
+  _avisar_alta(db, tenant_id, turno)
+  return _con_nombre(db, tenant_id, [turno])[0]
 
 
 def actualizar_turno(db: Session, tenant_id: int, turno_id: int, data: TurnoUpdate) -> dict:
   turno = obtener_turno(db, tenant_id, turno_id)
+  antes = _foto(turno)
   desde = data.hora_desde or turno.hora_desde
   hasta = data.hora_hasta or turno.hora_hasta
   if desde >= hasta:
@@ -192,12 +240,19 @@ def actualizar_turno(db: Session, tenant_id: int, turno_id: int, data: TurnoUpda
     db.flush()
     _agregar_equipo(turno, equipo)
   db.commit()
-  return _con_nombre(db, tenant_id, [obtener_turno(db, tenant_id, turno_id)])[0]
+  turno = obtener_turno(db, tenant_id, turno_id)
+  _avisar_cambios(db, tenant_id, antes, turno)
+  return _con_nombre(db, tenant_id, [turno])[0]
 
 
 def eliminar_turno(db: Session, tenant_id: int, turno_id: int) -> None:
-  db.delete(obtener_turno(db, tenant_id, turno_id))
+  turno = obtener_turno(db, tenant_id, turno_id)
+  ruta = _nombre_ruta(db, tenant_id, turno.recorrido_id)
+  texto = _cuando(turno.fecha, turno.hora_desde, turno.hora_hasta)
+  afectados = [r.user_id for r in turno.repartidores]
+  db.delete(turno)
   db.commit()
+  push_service.avisar(db, tenant_id, afectados, "Se canceló un turno", f"{ruta}: {texto}.", URL_AVISOS)
 
 
 def eliminar_turnos_en_rango(db: Session, tenant_id: int, recorrido_id: int, desde: date, hasta: date) -> int:
@@ -210,9 +265,13 @@ def eliminar_turnos_en_rango(db: Session, tenant_id: int, recorrido_id: int, des
       .filter(Turno.tenant_id == tenant_id, Turno.recorrido_id == recorrido_id, Turno.fecha >= max(desde, hoy_local()), Turno.fecha <= hasta)
       .all()
   )
+  afectados = {r.user_id for t in turnos for r in t.repartidores}
+  ruta = _nombre_ruta(db, tenant_id, recorrido_id)
   for t in turnos:
     db.delete(t)
   db.commit()
+  if turnos:
+    push_service.avisar(db, tenant_id, afectados, "Se cancelaron turnos", f"{ruta}: se cancelaron {len(turnos)} turnos entre el {desde:%d/%m} y el {hasta:%d/%m}.", URL_AVISOS)
   return len(turnos)
 
 
@@ -259,6 +318,11 @@ def programar_turnos(db: Session, tenant_id: int, data: ProgramarTurnos) -> dict
           creados += 1
     dia += timedelta(days=1)
   db.commit()
+  if creados:
+    push_service.avisar(
+        db, tenant_id, user_ids, "Nuevos turnos asignados",
+        f"{recorrido.nombre}: {creados} turnos entre el {data.fecha_desde:%d/%m} y el {data.fecha_hasta:%d/%m}.", URL_AVISOS,
+    )
   return {"creados": creados, "omitidos": omitidos}
 
 
