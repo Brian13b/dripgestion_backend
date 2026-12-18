@@ -7,7 +7,7 @@ from app.api import deps
 from app.core.timezone import hoy_local
 from app.db.session import get_db
 from app.schemas.logistica import PagoManualCreate, RecorridoAsignarRepartidor
-from app.services import logistica_service, turno_service
+from app.services import logistica_service, suscripcion_service, turno_service
 from app.services.errores import Conflicto, ErrorInterno, NoEncontrado, PermisoDenegado
 from app.crud import crud_logistica
 
@@ -121,11 +121,14 @@ def get_historial_por_fecha(fecha: Optional[date] = None, chofer_id: Optional[in
 
     if current_user.role == models.user.UserRole.REPARTIDOR:
         chofer_id = current_user.id
+    elif not suscripcion_service.tiene_funcion(db, current_user.tenant_id, "auditoria"):
+        # El historial de todo el equipo es parte de la auditoría de caja; cada repartidor ve el suyo.
+        raise HTTPException(status_code=403, detail="Tu plan no incluye esta función. Consultá para cambiar de plan.")
 
     return logistica_service.obtener_historial_dia(db, fecha, current_user.tenant_id, chofer_id, recorrido_id)
 
 @router.get("/historial/mes-actual")
-def get_resumen_mes_actual(db: Session = Depends(get_db), current_admin: models.user.User = Depends(deps.get_current_admin)):
+def get_resumen_mes_actual(db: Session = Depends(get_db), current_admin: models.user.User = Depends(deps.get_current_admin), _plan: models.user.User = Depends(deps.requiere_funcion("auditoria"))):
     try:
         return logistica_service.obtener_resumen_mes(db, current_admin)
     except ValueError as e:

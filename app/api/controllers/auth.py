@@ -32,6 +32,12 @@ def login_access_token(request: Request, db: Session = Depends(get_db), form_dat
 def read_users_me(current_user: models.user.User = Depends(deps.get_current_user)):
     return current_user
 
+@router.get("/me/plan")
+def read_my_plan(db: Session = Depends(get_db), current_user: models.user.User = Depends(deps.get_current_user)):
+    """Qué funciones incluye el plan de la empresa del usuario (sin plan asignado: todas)."""
+    from app.services import suscripcion_service
+    return suscripcion_service.acceso_de_empresa(db, current_user.tenant_id)
+
 @router.post("/me/logout-all", status_code=status.HTTP_200_OK)
 def logout_all_devices(db: Session = Depends(get_db), current_user: models.user.User = Depends(deps.get_current_user)):
     current_user.token_version += 1

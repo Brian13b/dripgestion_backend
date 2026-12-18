@@ -5,6 +5,8 @@ from sqlalchemy.sql import func
 from app.db.base import Base
 from app.db.types import Dinero
 
+# Funciones que un plan puede incluir (las del plan Básico no se listan: las tienen todos).
+FUNCIONES_PLAN = ("auditoria", "metricas", "portal", "marca")
 ESTADOS_SUSCRIPCION = ("prueba", "activa", "cancelada")  # "vencida" no se guarda: se calcula
 MEDIOS_PAGO = ("efectivo", "transferencia", "otro")
 CONDICIONES_IVA = ("responsable_inscripto", "monotributo", "exento", "consumidor_final")
@@ -18,6 +20,8 @@ class Plan(Base):
     precio = Column(Dinero, nullable=False, default=0.0)
     max_repartidores = Column(Integer, nullable=True)  # None = sin límite
     activo = Column(Boolean, nullable=False, default=True, server_default=true())
+    # Claves de FUNCIONES_PLAN separadas por coma ("" = solo lo básico).
+    funciones = Column(String(120), nullable=False, default="", server_default="")
 
 
 class Suscripcion(Base):

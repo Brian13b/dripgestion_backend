@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core import validadores
 from app.core.timezone import hoy_local
-from app.models.suscripcion import Pago, Plan, Suscripcion
+from app.models.suscripcion import FUNCIONES_PLAN, Pago, Plan, Suscripcion
 from app.models.tenant import Tenant
 from app.schemas.suscripcion import FiscalDatos, PagoDatos, PlanDatos, PlanEditar, SuscripcionDatos
 from app.services.errores import NoEncontrado
@@ -28,7 +28,34 @@ def _plan_dict(plan: Optional[Plan]):
   if plan is None:
     return None
   return {"id": plan.id, "nombre": plan.nombre, "precio": plan.precio,
-          "max_repartidores": plan.max_repartidores, "activo": plan.activo}
+          "max_repartidores": plan.max_repartidores, "activo": plan.activo,
+          "funciones": _funciones_de(plan)}
+
+
+def _funciones_de(plan: Plan) -> list:
+  guardadas = {f for f in (plan.funciones or "").split(",") if f}
+  return [f for f in FUNCIONES_PLAN if f in guardadas]
+
+
+# ─── Qué puede usar cada empresa según su plan ───────────────────────────────
+def plan_de_empresa(db: Session, tenant_id: Optional[int]) -> Optional[Plan]:
+  """El plan asignado, o None si la empresa todavía no tiene uno (queda sin restricciones)."""
+  if tenant_id is None:
+    return None
+  sus = db.query(Suscripcion).filter(Suscripcion.tenant_id == tenant_id).first()
+  return db.query(Plan).filter(Plan.id == sus.plan_id).first() if sus else None
+
+
+def acceso_de_empresa(db: Session, tenant_id: Optional[int]) -> dict:
+  """Lo que la empresa puede usar. Sin plan asignado no se restringe nada."""
+  plan = plan_de_empresa(db, tenant_id)
+  if plan is None:
+    return {"plan": None, "funciones": list(FUNCIONES_PLAN), "max_repartidores": None}
+  return {"plan": plan.nombre, "funciones": _funciones_de(plan), "max_repartidores": plan.max_repartidores}
+
+
+def tiene_funcion(db: Session, tenant_id: Optional[int], clave: str) -> bool:
+  return clave in acceso_de_empresa(db, tenant_id)["funciones"]
 
 
 # ─── Planes ──────────────────────────────────────────────────────────────────
@@ -45,7 +72,8 @@ def _nombre_en_uso(db: Session, nombre: str, excluir_id: Optional[int] = None) -
 def crear_plan(db: Session, datos: PlanDatos):
   if _nombre_en_uso(db, datos.nombre):
     raise ValueError("Ya existe un plan con ese nombre")
-  plan = Plan(nombre=datos.nombre, precio=datos.precio, max_repartidores=datos.max_repartidores)
+  plan = Plan(nombre=datos.nombre, precio=datos.precio, max_repartidores=datos.max_repartidores,
+              funciones=",".join(datos.funciones))
   db.add(plan)
   db.commit()
   db.refresh(plan)
@@ -60,6 +88,7 @@ def editar_plan(db: Session, plan_id: int, datos: PlanEditar):
     raise ValueError("Ya existe un plan con ese nombre")
   plan.nombre, plan.precio = datos.nombre, datos.precio
   plan.max_repartidores, plan.activo = datos.max_repartidores, datos.activo
+  plan.funciones = ",".join(datos.funciones)
   db.commit()
   db.refresh(plan)
   return _plan_dict(plan)

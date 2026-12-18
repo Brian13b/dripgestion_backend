@@ -9,7 +9,7 @@ from app.services import pedido_service, portal_service
 router = APIRouter()
 
 
-def _cliente_del_portal(user: User = Depends(deps.get_current_user)) -> User:
+def _cliente_del_portal(user: User = Depends(deps.requiere_funcion("portal"))) -> User:
     if user.role != UserRole.CLIENTE:
         raise HTTPException(status_code=403, detail="Solo para clientes")
     return user
@@ -27,7 +27,7 @@ def _ejecutar(funcion, *args):
 
 
 @router.get("/mi-cuenta")
-def get_mi_cuenta(db: Session = Depends(get_db), current_user: User = Depends(deps.get_current_user)):
+def get_mi_cuenta(db: Session = Depends(get_db), current_user: User = Depends(deps.requiere_funcion("portal"))):
     try:
         return portal_service.obtener_datos_mi_cuenta(db, current_user.id, current_user.tenant_id)
     except ValueError as e:

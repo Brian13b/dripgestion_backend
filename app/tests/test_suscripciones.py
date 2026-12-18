@@ -257,3 +257,75 @@ def test_fiscal_no_se_filtra_ni_lo_edita_el_admin_de_la_empresa(mundo):
     assert "cuit" not in cfg.text
     assert mundo.client.put(FISCAL(mundo.ta.id), json={}, headers=mundo.h_admin_a).status_code == 403
     assert mundo.client.get(f"{SUS}/{mundo.ta.id}", headers=mundo.h_super).json()["fiscal"]["razon_social"] == "Secreta SA"
+
+
+# ─── Acceso según el plan ────────────────────────────────────────────────────
+MI_PLAN = "/api/v1/auth/me/plan"
+
+
+def _crear_rep(m, username, rol="repartidor"):
+    return m.client.post("/api/v1/users", json={"username": username, "password": "Clave-Test-123", "full_name": username, "role": rol}, headers=m.h_admin_a)
+
+
+def test_sin_plan_asignado_no_se_restringe_nada(mundo):
+    res = mundo.client.get(MI_PLAN, headers=mundo.h_admin_a).json()
+    assert res["plan"] is None and set(res["funciones"]) == {"auditoria", "metricas", "portal", "marca"}
+    assert mundo.client.get("/api/v1/dashboard/metricas", headers=mundo.h_admin_a).status_code == 200
+
+
+def test_plan_basico_bloquea_metricas_auditoria_y_marca(mundo):
+    p = _plan(mundo, "Básico", 24900, 5, funciones=[])
+    assert _asignar(mundo, p["id"]).status_code == 200
+    assert mundo.client.get(MI_PLAN, headers=mundo.h_admin_a).json()["funciones"] == []
+    for ruta in ("/dashboard/metricas", "/logistica/historial/mes-actual", "/logistica/historial"):
+        assert mundo.client.get(f"/api/v1{ruta}", headers=mundo.h_admin_a).status_code == 403, ruta
+    assert mundo.client.put("/api/v1/tenants/config", json={"color_primario": "#112233"}, headers=mundo.h_admin_a).status_code == 403
+    # Lo básico, los datos de la empresa y el historial propio del repartidor siguen funcionando.
+    assert mundo.client.get("/api/v1/dashboard/resumen", headers=mundo.h_admin_a).status_code == 200
+    assert mundo.client.put("/api/v1/tenants/config", json={"nombre": "Otro"}, headers=mundo.h_admin_a).status_code == 200
+    assert mundo.client.get("/api/v1/clientes", headers=mundo.h_admin_a).status_code == 200
+    assert mundo.client.get("/api/v1/logistica/historial", headers=mundo.h_rep_a).status_code == 200
+
+
+def test_plan_con_funciones_las_habilita(mundo):
+    p = _plan(mundo, "Avanzado", 39900, 3, funciones=["auditoria", "metricas"])
+    assert _asignar(mundo, p["id"]).status_code == 200
+    assert mundo.client.get("/api/v1/dashboard/metricas", headers=mundo.h_admin_a).status_code == 200
+    assert mundo.client.get("/api/v1/logistica/historial", headers=mundo.h_admin_a).status_code == 200
+    assert mundo.client.put("/api/v1/tenants/config", json={"font_sans": "'Poppins', sans-serif"}, headers=mundo.h_admin_a).status_code == 403
+
+
+def test_el_plan_de_una_empresa_no_afecta_a_otra(mundo):
+    p = _plan(mundo, "Básico", 24900, 5, funciones=[])
+    assert _asignar(mundo, p["id"]).status_code == 200
+    assert mundo.client.get("/api/v1/dashboard/metricas", headers=mundo.h_admin_b).status_code == 200
+
+
+def test_portal_bloqueado_si_el_plan_no_lo_incluye(db, mundo):
+    from app.tests.conftest import crear_cliente_db, login
+    crear_cliente_db(db, mundo.ta.id, "Portal", "2615558888")
+    h = login(mundo.client, "2615558888", mundo.ta.id, password="1234")
+    assert mundo.client.get("/api/v1/portal/mi-cuenta", headers=h).status_code == 200
+    p = _plan(mundo, "Básico", 24900, 5, funciones=[])
+    _asignar(mundo, p["id"])
+    assert mundo.client.get("/api/v1/portal/mi-cuenta", headers=h).status_code == 403
+    assert mundo.client.get("/api/v1/portal/catalogo", headers=h).status_code == 403
+
+
+def test_limite_de_repartidores_del_plan(mundo):
+    # mundo ya trae un repartidor activo en la empresa A.
+    p = _plan(mundo, "Básico", 24900, 2, funciones=[])
+    _asignar(mundo, p["id"])
+    assert _crear_rep(mundo, "rep_nuevo").status_code == 200
+    res = _crear_rep(mundo, "rep_otro")
+    assert res.status_code == 400 and "plan permite hasta 2" in res.json()["detail"]
+    # Sumar administradores no cuenta como repartidor.
+    assert _crear_rep(mundo, "otro_admin", rol="admin").status_code == 200
+
+
+def test_planes_guardan_y_devuelven_funciones(mundo):
+    p = _plan(mundo, "Completo", 69900, None, funciones=["portal", "portal", "marca"])
+    assert p["funciones"] == ["portal", "marca"]
+    res = mundo.client.put(f"{PLANES}/{p['id']}", json={"nombre": "Completo", "precio": 69900, "funciones": ["metricas"], "activo": True}, headers=mundo.h_super)
+    assert res.json()["funciones"] == ["metricas"]
+    assert mundo.client.post(PLANES, json={"nombre": "X", "precio": 1, "funciones": ["inventada"]}, headers=mundo.h_super).status_code == 422

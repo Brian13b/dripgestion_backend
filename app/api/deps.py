@@ -111,3 +111,21 @@ def get_current_superadmin(current_user: models.user.User = Depends(get_current_
         detail="Acceso restringido al administrador del sistema",
     )
   return current_user
+
+
+def requiere_funcion(clave: str):
+    """Dependencia: la empresa del usuario tiene `clave` en su plan. El superadmin siempre pasa."""
+    def _verificar(
+        current_user: models.user.User = Depends(get_current_user),
+        db: Session = Depends(get_db),
+    ) -> models.user.User:
+        from app.services import suscripcion_service
+        if current_user.role != models.user.UserRole.SUPERADMIN and not suscripcion_service.tiene_funcion(
+            db, current_user.tenant_id, clave
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Tu plan no incluye esta función. Consultá para cambiar de plan.",
+            )
+        return current_user
+    return _verificar

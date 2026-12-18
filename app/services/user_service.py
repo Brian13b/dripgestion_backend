@@ -2,6 +2,7 @@ from sqlalchemy.orm import Session
 from app.crud import crud_user
 from app.models.user import User, UserRole
 from app.schemas.user import UserCreate, UserUpdate
+from app.services import suscripcion_service
 from app.services.errores import Conflicto, NoEncontrado
 from fastapi import HTTPException, status
 
@@ -15,8 +16,27 @@ def _validar_rol_asignable(role):
         raise ValueError("Rol no permitido: solo se puede asignar administrador o repartidor.")
 
 
+def _validar_cupo_repartidores(db: Session, tenant_id: int, excluir_id=None):
+    """No deja pasar el máximo de repartidores activos que permite el plan de la empresa."""
+    tope = suscripcion_service.acceso_de_empresa(db, tenant_id)["max_repartidores"]
+    if tope is None:
+        return
+    consulta = db.query(User).filter(
+        User.tenant_id == tenant_id, User.role == UserRole.REPARTIDOR, User.is_active.is_(True)
+    )
+    if excluir_id is not None:
+        consulta = consulta.filter(User.id != excluir_id)
+    if consulta.count() >= tope:
+        raise ValueError(
+            f"Tu plan permite hasta {tope} repartidor{'es' if tope != 1 else ''} activo{'s' if tope != 1 else ''}. "
+            "Para sumar más, consultá para cambiar de plan."
+        )
+
+
 def crear_nuevo_usuario(db: Session, user_in: UserCreate, tenant_id: int):
     _validar_rol_asignable(user_in.role)
+    if user_in.role == UserRole.REPARTIDOR and user_in.is_active is not False:
+        _validar_cupo_repartidores(db, tenant_id)
     user_existente = crud_user.get_user_by_username(db, user_in.username, tenant_id)
     if user_existente:
         raise ValueError("El nombre de usuario ya está registrado en esta empresa.")
@@ -50,6 +70,8 @@ def actualizar_usuario(db: Session, user_id: int, user_in: UserUpdate, tenant_id
     user_existente = crud_user.get_user_by_username(db, user_in.username, tenant_id)
     if user_existente and user_existente.id != user_id:
         raise ValueError("El nombre de usuario ya está siendo usado por otro miembro.")
+    if user_in.role == UserRole.REPARTIDOR and user_in.is_active is not False:
+        _validar_cupo_repartidores(db, tenant_id, excluir_id=user_id)
     
     user_actualizado = crud_user.update_user_within_tenant(db, user_id, user_in, tenant_id)
     if not user_actualizado:

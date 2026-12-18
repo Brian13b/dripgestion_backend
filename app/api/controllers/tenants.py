@@ -8,7 +8,7 @@ from app.api import deps
 from app.models.user import User, UserRole
 from app.models.tenant import Tenant
 from app.schemas.tenant import TenantOnboardingCreate, TenantResponse, TenantUpdate
-from app.services import tenant_service
+from app.services import suscripcion_service, tenant_service
 from app.services import cloudinary_service
 from app.services.errores import NoEncontrado
 
@@ -37,8 +37,16 @@ def _actualizar_tenant(db: Session, tenant_id: int, update_data: dict):
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
+# Apariencia del portal: va por plan. El resto (nombre, WhatsApp, pedidos) lo puede cambiar cualquiera.
+CAMPOS_DE_MARCA = {"font_sans", "color_primario", "color_primario_light", "color_primario_dark",
+                   "color_background", "color_success", "color_danger", "color_secondary"}
+
+
 @router.put("/config", response_model=TenantResponse)
 def update_tenant_config(config_in: TenantUpdate, db: Session = Depends(get_db), current_admin: User = Depends(deps.get_current_admin)):
+    cambios = config_in.model_dump(exclude_unset=True)
+    if CAMPOS_DE_MARCA & cambios.keys() and not suscripcion_service.tiene_funcion(db, current_admin.tenant_id, "marca"):
+        raise HTTPException(status_code=403, detail="Tu plan no incluye personalizar el logo, la tipografía y los colores. Consultá para cambiar de plan.")
     return _actualizar_tenant(db, current_admin.tenant_id, config_in.model_dump(exclude_unset=True))
 
 @router.put("/{tenant_id}", response_model=TenantResponse)
@@ -46,7 +54,7 @@ def update_tenant(tenant_id: int, tenant_in: TenantUpdate, db: Session = Depends
   return _actualizar_tenant(db, tenant_id, tenant_in.model_dump(exclude_unset=True))
     
 @router.post("/config/logo")
-async def upload_tenant_logo(file: UploadFile = File(...), db: Session = Depends(get_db), current_admin: User = Depends(deps.get_current_admin)):
+async def upload_tenant_logo(file: UploadFile = File(...), db: Session = Depends(get_db), current_admin: User = Depends(deps.get_current_admin), _plan: User = Depends(deps.requiere_funcion("marca"))):
 
     file.file.seek(0, 2) 
     file_size = file.file.tell() 

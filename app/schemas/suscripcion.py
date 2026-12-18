@@ -1,5 +1,5 @@
 from datetime import date
-from typing import Literal, Optional
+from typing import List, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -10,6 +10,12 @@ class PlanDatos(BaseModel):
     nombre: str = Field(..., max_length=60)
     precio: float = Field(..., ge=0, le=DINERO_MAXIMO, allow_inf_nan=False)
     max_repartidores: Optional[int] = Field(None, ge=1)
+    funciones: List[Literal["auditoria", "metricas", "portal", "marca"]] = Field(default_factory=list)
+
+    @field_validator("funciones")
+    @classmethod
+    def _sin_repetidas(cls, v):
+        return list(dict.fromkeys(v))
 
     @field_validator("nombre")
     @classmethod
