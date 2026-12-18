@@ -277,8 +277,10 @@ def test_plan_basico_bloquea_metricas_auditoria_y_marca(mundo):
     p = _plan(mundo, "Básico", 24900, 5, funciones=[])
     assert _asignar(mundo, p["id"]).status_code == 200
     assert mundo.client.get(MI_PLAN, headers=mundo.h_admin_a).json()["funciones"] == []
-    for ruta in ("/dashboard/metricas", "/logistica/historial/mes-actual", "/logistica/historial"):
+    for ruta in ("/dashboard/metricas", "/logistica/historial/mes-actual", "/logistica/historial?chofer_id=1", "/logistica/historial?recorrido_id=1"):
         assert mundo.client.get(f"/api/v1{ruta}", headers=mundo.h_admin_a).status_code == 403, ruta
+    # El cierre del día completo es de todos los planes.
+    assert mundo.client.get("/api/v1/logistica/historial", headers=mundo.h_admin_a).status_code == 200
     assert mundo.client.put("/api/v1/tenants/config", json={"color_primario": "#112233"}, headers=mundo.h_admin_a).status_code == 403
     # Lo básico, los datos de la empresa y el historial propio del repartidor siguen funcionando.
     assert mundo.client.get("/api/v1/dashboard/resumen", headers=mundo.h_admin_a).status_code == 200
@@ -291,7 +293,7 @@ def test_plan_con_funciones_las_habilita(mundo):
     p = _plan(mundo, "Avanzado", 39900, 3, funciones=["auditoria", "metricas"])
     assert _asignar(mundo, p["id"]).status_code == 200
     assert mundo.client.get("/api/v1/dashboard/metricas", headers=mundo.h_admin_a).status_code == 200
-    assert mundo.client.get("/api/v1/logistica/historial", headers=mundo.h_admin_a).status_code == 200
+    assert mundo.client.get("/api/v1/logistica/historial?chofer_id=1", headers=mundo.h_admin_a).status_code == 200
     assert mundo.client.put("/api/v1/tenants/config", json={"font_sans": "'Poppins', sans-serif"}, headers=mundo.h_admin_a).status_code == 403
 
 

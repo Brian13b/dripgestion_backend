@@ -121,8 +121,10 @@ def get_historial_por_fecha(fecha: Optional[date] = None, chofer_id: Optional[in
 
     if current_user.role == models.user.UserRole.REPARTIDOR:
         chofer_id = current_user.id
-    elif not suscripcion_service.tiene_funcion(db, current_user.tenant_id, "auditoria"):
-        # El historial de todo el equipo es parte de la auditoría de caja; cada repartidor ve el suyo.
+    elif (chofer_id is not None or recorrido_id is not None) and not suscripcion_service.tiene_funcion(
+        db, current_user.tenant_id, "auditoria"
+    ):
+        # El cierre del día es de todos los planes; filtrar por repartidor o ruta es auditoría del equipo.
         raise HTTPException(status_code=403, detail="Tu plan no incluye esta función. Consultá para cambiar de plan.")
 
     return logistica_service.obtener_historial_dia(db, fecha, current_user.tenant_id, chofer_id, recorrido_id)
