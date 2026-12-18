@@ -192,3 +192,88 @@ def obtener_metricas_dashboard(
       "grafico_recorridos": grafico_recorridos,
       "role": user.role,
   }
+
+def mi_dia(db: Session, user: Any) -> dict:
+  """Resumen de la jornada de quien reparte: su turno de hoy, lo cobrado y entregado, su camión y lo que viene."""
+  from datetime import timedelta
+  from app.core.timezone import rango_dia
+  from app.models.logistica import MetodoPago, Movimiento, Recorrido, Turno, TurnoRepartidor
+  from app.models.producto import Producto
+  from app.services import stock_service, turno_service
+
+  tenant_id = user.tenant_id
+  hoy = hoy_local()
+  inicio, fin = rango_dia(hoy)
+
+  turnos = turno_service.listar_turnos(db, user, hoy, hoy)
+  rutas = {
+      r.id: r for r in db.query(Recorrido).filter(
+          Recorrido.tenant_id == tenant_id, Recorrido.id.in_({t["recorrido_id"] for t in turnos} or {0})
+      )
+  }
+  # Paradas ya atendidas hoy en cada ruta (por cualquiera del equipo).
+  atendidas: dict = {}
+  for rid, cid in (
+      db.query(Movimiento.recorrido_id, Movimiento.cliente_id)
+      .filter(Movimiento.tenant_id == tenant_id, Movimiento.fecha >= inicio, Movimiento.fecha < fin,
+              Movimiento.recorrido_id.in_(list(rutas) or [0]))
+      .all()
+  ):
+    atendidas.setdefault(rid, set()).add(cid)
+
+  turnos_hoy = []
+  for t in turnos:
+    ruta = rutas.get(t["recorrido_id"])
+    ids = [int(c) for c in (ruta.clientes_orden or [])] if ruta else []
+    mi_rol = next((r["rol"] for r in t["repartidores"] if r["user_id"] == user.id), None)
+    turnos_hoy.append({
+        "turno_id": t["id"], "recorrido_id": t["recorrido_id"], "recorrido_nombre": t["recorrido_nombre"],
+        "hora_desde": t["hora_desde"], "hora_hasta": t["hora_hasta"], "mi_rol": getattr(mi_rol, "value", mi_rol),
+        "companeros": [r["nombre"] for r in t["repartidores"] if r["user_id"] != user.id],
+        "paradas_total": len(ids), "paradas_hechas": len(set(ids) & atendidas.get(t["recorrido_id"], set())),
+    })
+
+  # Lo hecho por este usuario hoy.
+  propios = (
+      db.query(Movimiento)
+      .filter(Movimiento.tenant_id == tenant_id, Movimiento.repartidor_id == user.id,
+              Movimiento.fecha >= inicio, Movimiento.fecha < fin)
+      .all()
+  )
+  cobrado = {"total": 0.0, "efectivo": 0.0, "transferencia": 0.0}
+  retirados = 0
+  for m in propios:
+    monto = float(m.monto_cobrado or 0)
+    cobrado["total"] += monto
+    metodo = getattr(m.metodo_pago, "value", m.metodo_pago)
+    if metodo == MetodoPago.EFECTIVO.value:
+      cobrado["efectivo"] += monto
+    elif metodo == MetodoPago.TRANSFERENCIA.value:
+      cobrado["transferencia"] += monto
+    devueltos = (m.detalles or {}).get("_devoluciones_envases")
+    if isinstance(devueltos, dict):
+      retirados += sum(int(v or 0) for v in devueltos.values())
+    for clave, valor in (m.detalles or {}).items():
+      if isinstance(valor, dict) and clave != "_devoluciones_envases":
+        retirados += int(valor.get("devuelto", 0) or 0)
+  cobrado = {k: round(v, 2) for k, v in cobrado.items()}
+
+  nombres = {p.id: p.nombre for p in db.query(Producto).filter(Producto.tenant_id == tenant_id)}
+  camion = [
+      {"producto_id": c["producto_id"], "nombre": nombres.get(c["producto_id"], "Producto"), "cantidad": c["cantidad"]}
+      for c in stock_service.mi_camion(db, tenant_id, user)
+  ]
+
+  proximos = turno_service.listar_turnos(db, user, hoy + timedelta(days=1), hoy + timedelta(days=14))[:4]
+  return {
+      "turnos_hoy": turnos_hoy,
+      "entregas_hoy": len(propios),
+      "cobrado_hoy": cobrado,
+      "envases_retirados_hoy": retirados,
+      "camion": camion,
+      "proximos_turnos": [
+          {"turno_id": t["id"], "recorrido_nombre": t["recorrido_nombre"], "fecha": t["fecha"],
+           "hora_desde": t["hora_desde"], "hora_hasta": t["hora_hasta"]}
+          for t in proximos
+      ],
+  }

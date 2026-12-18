@@ -204,3 +204,31 @@ def test_otra_empresa_no_toca_el_stock_ajeno(mundo):
     activar(mundo, mundo.soda_a)
     assert post(mundo, "ingreso", {"producto_id": mundo.soda_a.id, "cantidad": 5}, mundo.h_admin_b).status_code == 404
     assert mundo.client.get(f"{API}/stock", headers=mundo.h_admin_b).json() == []
+
+
+# ─── Dashboard del repartidor ─────────────────────────────────────────────────
+def test_mi_dia_resume_turno_cobros_y_camion(db, mundo):
+    activar(mundo, mundo.soda_a)
+    ingreso(mundo, mundo.soda_a, 20)
+    post(mundo, "traspaso", {"producto_id": mundo.soda_a.id, "repartidor_id": mundo.rep_a.id, "cantidad": 10, "sentido": "carga"})
+    ruta = crear_recorrido_db(db, mundo.ta.id, "Norte", clientes=[mundo.cli_a.id], repartidor_id=mundo.rep_a.id)
+    turno = {"recorrido_id": ruta.id, "fecha": str(hoy_local()), "hora_desde": "08:00", "hora_hasta": "12:00",
+             "repartidores": [{"user_id": mundo.rep_a.id, "rol": "conductor"}]}
+    assert mundo.client.post(f"{API}/logistica/turnos", json=turno, headers=mundo.h_admin_a).status_code == 200
+    cuerpo = {"cliente_id": mundo.cli_a.id, "recorrido_id": ruta.id, "detalles": {str(mundo.soda_a.id): {"entregado": 3}},
+              "monto_total": 2400, "monto_cobrado": 2400, "metodo_pago": "efectivo"}
+    assert mundo.client.post(f"{API}/logistica/movimientos", json=cuerpo, headers=mundo.h_rep_a).status_code == 200
+
+    res = mundo.client.get(f"{API}/dashboard/mi-dia", headers=mundo.h_rep_a)
+    assert res.status_code == 200, res.text
+    d = res.json()
+    assert d["entregas_hoy"] == 1 and d["cobrado_hoy"]["total"] == 2400 and d["cobrado_hoy"]["efectivo"] == 2400
+    assert d["turnos_hoy"][0]["paradas_total"] == 1 and d["turnos_hoy"][0]["paradas_hechas"] == 1
+    assert d["turnos_hoy"][0]["mi_rol"] == "conductor"
+    assert d["camion"] == [{"producto_id": mundo.soda_a.id, "nombre": mundo.soda_a.nombre, "cantidad": 7}]
+
+
+def test_mi_dia_sin_actividad_viene_vacio(mundo):
+    d = mundo.client.get(f"{API}/dashboard/mi-dia", headers=mundo.h_rep_a).json()
+    assert d == {"turnos_hoy": [], "entregas_hoy": 0, "cobrado_hoy": {"total": 0, "efectivo": 0, "transferencia": 0},
+                 "envases_retirados_hoy": 0, "camion": [], "proximos_turnos": []}
