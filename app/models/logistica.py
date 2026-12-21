@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, ForeignKey, DateTime, Date, Time, JSON, Enum, UniqueConstraint, Boolean, false
+from sqlalchemy import Column, Integer, String, ForeignKey, DateTime, Date, Time, JSON, Enum, Index, UniqueConstraint, Boolean, false
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 import enum
@@ -33,6 +33,11 @@ class Movimiento(Base):
         # Idempotencia: la misma clave en la misma empresa identifica UNA sola operación.
         # (NULL = sin clave: no se restringe, así los clientes viejos siguen funcionando.)
         UniqueConstraint("tenant_id", "idempotency_key", name="uq_movimientos_tenant_idempotency"),
+        # Historial de un cliente, caja/dashboard por fechas y filtros por ruta o repartidor.
+        Index("ix_movimientos_tenant_cliente_fecha", "tenant_id", "cliente_id", "fecha"),
+        Index("ix_movimientos_tenant_fecha", "tenant_id", "fecha"),
+        Index("ix_movimientos_recorrido_id", "recorrido_id"),
+        Index("ix_movimientos_repartidor_id", "repartidor_id"),
     )
 
     id = Column(Integer, primary_key=True, index=True)
