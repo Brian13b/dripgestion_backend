@@ -13,6 +13,7 @@ from sqlalchemy import text
 from app.db.init_db import init_superadmin
 
 from app.api.api import api_router
+from app.core.concurrencia import LimiteConcurrencia
 from app.core.config import settings
 from app.core.limiter import limiter
 from app.db.base import Base
@@ -34,6 +35,9 @@ app = FastAPI(title=settings.PROJECT_NAME, lifespan=lifespan)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_middleware(SlowAPIMiddleware)
+
+# Va antes que CORS para quedar por dentro: así el 503 también lleva las cabeceras CORS.
+app.add_middleware(LimiteConcurrencia, limite=settings.DB_POOL_SIZE, espera=30)
 
 # Solo orígenes exactos (BUG-24): un comodín sobre un dominio compartido como
 # vercel.app dejaría entrar a sitios ajenos. Cada empresa se agrega a ALLOWED_ORIGINS.

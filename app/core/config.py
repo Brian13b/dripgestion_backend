@@ -28,6 +28,11 @@ class Settings(BaseSettings):
     # en historial, caja y dashboard (la base guarda los instantes en UTC).
     APP_TIMEZONE: str = "America/Argentina/Buenos_Aires"
 
+    # Conexiones a la base por proceso. También es el máximo de solicitudes atendidas a la vez.
+    # Con varios procesos o réplicas: (DB_POOL_SIZE + 5) x cantidad no debe pasar el
+    # max_connections de PostgreSQL.
+    DB_POOL_SIZE: int = 20
+
     ALLOWED_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173,https://dripgestion.vercel.app"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
