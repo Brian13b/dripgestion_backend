@@ -9,6 +9,7 @@ from app.models.producto import TipoEnvase
 from app.models.user import User, UserRole
 from app.schemas.cliente import ClienteCreate
 from app.services.historial_cliente_service import anotar_ultima_visita
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 class ClienteConHistorialError(ValueError):
@@ -63,7 +64,12 @@ def crear_cliente_con_acceso(
       is_active=True,
   )
   db.add(nuevo_usuario)
-  db.flush()
+  try:
+    db.flush()
+  except IntegrityError:
+    # Doble envío: otra solicitud creó el mismo teléfono después del control de arriba.
+    db.rollback()
+    raise ValueError("Este teléfono ya tiene acceso al portal en esta empresa")
 
   cliente_db = crud_cliente.create_cliente(
       db=db,

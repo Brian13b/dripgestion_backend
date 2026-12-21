@@ -110,6 +110,11 @@ def traspasar(
   origen = (DEPOSITO, SIN_CAMION) if sentido == "carga" else (CAMION, repartidor.id)
   destino = (CAMION, repartidor.id) if sentido == "carga" else (DEPOSITO, SIN_CAMION)
 
+  # Carga y descarga simultaneas bloquean los mismos dos saldos: siempre en el mismo orden
+  # (no en el sentido del traspaso), o se esperan mutuamente (deadlock).
+  for ubicacion in sorted([origen, destino]):
+    _saldo(db, tenant_id, producto_id, *ubicacion)
+
   # Aca SI se controla el faltante: un traspaso es una decision del admin, no una entrega en la calle.
   hay = _saldo(db, tenant_id, producto_id, *origen).cantidad
   if cantidad > hay:

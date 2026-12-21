@@ -8,6 +8,7 @@ para los próximos meses con `programar_turnos`.
 from datetime import date, time, timedelta
 from typing import List, Optional
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.timezone import hoy_local
@@ -77,6 +78,26 @@ def _validar_equipo(db: Session, tenant_id: int, equipo: List[TurnoRepartidorIn]
   if faltan:
     raise ValueError("Hay repartidores que no existen, están inactivos o no son de esta empresa")
   return mapa
+
+
+def _bloquear_repartidores(db: Session, tenant_id: int, user_ids: List[int]) -> None:
+  """Hasta el commit, nadie más programa a estos repartidores: el control de choques no se saltea.
+
+  Siempre en orden de id, para que dos equipos con gente en común no se esperen mutuamente.
+  `key_share` (FOR NO KEY UPDATE) no frena las entregas, que solo referencian al usuario.
+  """
+  db.query(User.id).filter(User.tenant_id == tenant_id, User.id.in_(user_ids)).order_by(User.id).with_for_update(key_share=True).all()
+
+
+RUTA_OCUPADA = "Esa ruta ya tiene un turno programado ese día"
+
+
+def _guardar(db: Session) -> None:
+  try:
+    db.commit()
+  except IntegrityError:
+    db.rollback()
+    raise Conflicto(RUTA_OCUPADA)
 
 
 def _se_pisan(d1: time, h1: time, d2: time, h2: time) -> bool:
@@ -187,9 +208,10 @@ def obtener_turno(db: Session, tenant_id: int, turno_id: int) -> Turno:
 def crear_turno(db: Session, tenant_id: int, data: TurnoCreate) -> dict:
   recorrido = _recorrido(db, tenant_id, data.recorrido_id)
   _validar_equipo(db, tenant_id, data.repartidores)
+  _bloquear_repartidores(db, tenant_id, [e.user_id for e in data.repartidores])
 
   if db.query(Turno.id).filter(Turno.tenant_id == tenant_id, Turno.recorrido_id == recorrido.id, Turno.fecha == data.fecha).first():
-    raise Conflicto("Esa ruta ya tiene un turno programado ese día")
+    raise Conflicto(RUTA_OCUPADA)
   choque = _conflicto_de_horario(db, tenant_id, data.fecha, data.hora_desde, data.hora_hasta, [e.user_id for e in data.repartidores])
   if choque:
     raise Conflicto(choque)
@@ -200,7 +222,7 @@ def crear_turno(db: Session, tenant_id: int, data: TurnoCreate) -> dict:
   )
   _agregar_equipo(turno, data.repartidores)
   db.add(turno)
-  db.commit()
+  _guardar(db)
   turno = obtener_turno(db, tenant_id, turno.id)
   _avisar_alta(db, tenant_id, turno)
   return _con_nombre(db, tenant_id, [turno])[0]
@@ -222,11 +244,12 @@ def actualizar_turno(db: Session, tenant_id: int, turno_id: int, data: TurnoUpda
         Turno.tenant_id == tenant_id, Turno.recorrido_id == recorrido_id,
         Turno.fecha == fecha, Turno.id != turno.id,
     ).first():
-      raise Conflicto("Esa ruta ya tiene un turno programado ese día")
+      raise Conflicto(RUTA_OCUPADA)
   equipo = data.repartidores
   if equipo is not None:
     _validar_equipo(db, tenant_id, equipo)
   ids = [e.user_id for e in equipo] if equipo is not None else [r.user_id for r in turno.repartidores]
+  _bloquear_repartidores(db, tenant_id, ids)
   choque = _conflicto_de_horario(db, tenant_id, fecha, desde, hasta, ids, excluir_turno_id=turno.id)
   if choque:
     raise Conflicto(choque)
@@ -239,7 +262,7 @@ def actualizar_turno(db: Session, tenant_id: int, turno_id: int, data: TurnoUpda
     turno.repartidores.clear()
     db.flush()
     _agregar_equipo(turno, equipo)
-  db.commit()
+  _guardar(db)
   turno = obtener_turno(db, tenant_id, turno_id)
   _avisar_cambios(db, tenant_id, antes, turno)
   return _con_nombre(db, tenant_id, [turno])[0]
@@ -297,6 +320,7 @@ def programar_turnos(db: Session, tenant_id: int, data: ProgramarTurnos) -> dict
       ).all()
   }
   user_ids = [e.user_id for e in data.repartidores]
+  _bloquear_repartidores(db, tenant_id, user_ids)
   creados, omitidos = 0, []
   dia = data.fecha_desde
   while dia <= data.fecha_hasta:
@@ -314,7 +338,11 @@ def programar_turnos(db: Session, tenant_id: int, data: ProgramarTurnos) -> dict
           )
           _agregar_equipo(turno, data.repartidores)
           db.add(turno)
-          db.flush()
+          try:
+            db.flush()
+          except IntegrityError:
+            db.rollback()
+            raise Conflicto("Otra persona programó esa ruta al mismo tiempo: volvé a intentarlo")
           creados += 1
     dia += timedelta(days=1)
   db.commit()
