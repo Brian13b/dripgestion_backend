@@ -11,7 +11,7 @@ from app.models.user import UserRole
 from app.tests.conftest import crear_recorrido_db, crear_usuario
 
 API = "/api/v1"
-SUS = {"endpoint": "https://push.example.test/abc123456", "p256dh": "clave-p256dh-de-prueba", "auth": "auth-de-prueba"}
+SUS = {"endpoint": "https://fcm.googleapis.com/fcm/send/abc123456", "p256dh": "clave-p256dh-de-prueba", "auth": "auth-de-prueba"}
 
 
 @pytest.fixture

@@ -191,7 +191,7 @@ def test_superadmin_no_puede_usar_subdominio_ajeno_con_otras_mayusculas(mundo, v
 
 @pytest.mark.parametrize("valor", ["con espacio", "a.b", "-guion", "guion-", "x" * 64, ""])
 def test_cambiar_a_subdominio_invalido_400(mundo, valor):
-    assert mundo.client.put(f"{API}/config", json={"subdominio": valor}, headers=mundo.h_admin_a).status_code == 400
+    assert mundo.client.put(f"{API}/{mundo.ta.id}", json={"subdominio": valor}, headers=mundo.h_super).status_code == 400
 
 
 def test_empresa_con_subdominio_viejo_invalido_se_puede_seguir_editando(db, mundo):

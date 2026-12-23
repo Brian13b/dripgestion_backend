@@ -47,6 +47,9 @@ def update_tenant_config(config_in: TenantUpdate, db: Session = Depends(get_db),
     cambios = config_in.model_dump(exclude_unset=True)
     if CAMPOS_DE_MARCA & cambios.keys() and not suscripcion_service.tiene_funcion(db, current_admin.tenant_id, "marca"):
         raise HTTPException(status_code=403, detail="Tu plan no incluye personalizar el logo, la tipografía y los colores. Consultá para cambiar de plan.")
+    # El subdominio es la dirección de la empresa y depende del hosting: lo cambia el superadmin.
+    if "subdominio" in cambios and cambios["subdominio"] != db.get(Tenant, current_admin.tenant_id).subdominio.strip().lower():
+        raise HTTPException(status_code=403, detail="La dirección de tu portal no se puede cambiar desde acá. Consultá con soporte.")
     return _actualizar_tenant(db, current_admin.tenant_id, config_in.model_dump(exclude_unset=True))
 
 @router.put("/{tenant_id}", response_model=TenantResponse)

@@ -168,4 +168,4 @@ def test_recorrido_no_acepta_clientes_de_otra_empresa(mundo):
 
 def test_admin_no_puede_pisar_subdominio_de_otra_empresa(mundo):
     res = mundo.client.put(f"{API}/tenants/config", json={"subdominio": "soda-b"}, headers=mundo.h_admin_a)
-    assert res.status_code == 400
+    assert res.status_code == 403

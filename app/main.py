@@ -1,4 +1,5 @@
 import logging
+import os
 
 from fastapi import FastAPI, status
 from fastapi.concurrency import asynccontextmanager
@@ -13,6 +14,7 @@ from sqlalchemy import text
 from app.db.init_db import init_superadmin
 
 from app.api.api import api_router
+from app.core.cabeceras import CabecerasDeSeguridad
 from app.core.concurrencia import LimiteConcurrencia
 from app.core.config import settings
 from app.core.limiter import limiter
@@ -33,7 +35,10 @@ async def lifespan(app: FastAPI):
     db.close()
   yield
 
-app = FastAPI(title=settings.PROJECT_NAME, lifespan=lifespan)
+# En Railway no se publica la documentación interactiva: describe toda la API a cualquiera.
+sin_docs = {"docs_url": None, "redoc_url": None, "openapi_url": None} if os.environ.get("RAILWAY_ENVIRONMENT_NAME") else {}
+
+app = FastAPI(title=settings.PROJECT_NAME, lifespan=lifespan, **sin_docs)
 
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
@@ -54,6 +59,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# El último en agregarse es el de más afuera: cubre también los errores y las respuestas de CORS.
+app.add_middleware(CabecerasDeSeguridad)
 
 app.include_router(api_router, prefix="/api/v1")
 

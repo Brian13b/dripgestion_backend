@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.api import deps
 from app.db.session import get_db
 from app.models.user import User
-from app.services import dashboard_service
+from app.services import dashboard_service, suscripcion_service
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -17,7 +17,11 @@ Anio = Annotated[Optional[int], Query(ge=2000, le=2100)]
 
 @router.get("/resumen")
 def get_dashboard_stats(mes_a: Mes = None, anio_a: Anio = None, mes_b: Mes = None, anio_b: Anio = None, db: Session = Depends(get_db), current_admin: User = Depends(deps.get_current_admin)):
-    return _calcular(db, current_admin, mes_a, anio_a, mes_b, anio_b)
+    """Panel de inicio. Sin la función `metricas` solo van los números del día, sin gráficos ni otros meses."""
+    if suscripcion_service.tiene_funcion(db, current_admin.tenant_id, "metricas"):
+        return _calcular(db, current_admin, mes_a, anio_a, mes_b, anio_b)
+    datos = _calcular(db, current_admin, None, None, None, None)
+    return {**datos, **{clave: [] for clave in datos if clave.startswith("grafico_")}}
 
 
 @router.get("/metricas")

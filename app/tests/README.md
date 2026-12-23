@@ -47,6 +47,7 @@ fallo ("XPASS strict") para que se quite el decorador.
 | `test_concurrencia_operaciones.py` | Límite de solicitudes en curso y pool, índices de `movimientos`, alta de cliente duplicada; con PostgreSQL además carga/descarga de stock y turnos creados a la vez. |
 | `test_login_y_logo.py` | Límite de login por IP real (`X-Real-IP`) y por cuenta, desbloqueo al cambiar la clave; subida del logo sin frenar al servidor. |
 | `test_monitoreo.py` | Sentry: los errores llegan con la empresa afectada y sin claves, PIN, teléfonos ni tokens; sin `SENTRY_DSN` queda apagado. |
+| `test_ajustes_seguridad.py` | Métricas según plan, subdominio, destinos de avisos, `/docs` y cabeceras |
 | `test_turnos.py` | Calendario operativo: alta con 1–3 repartidores y un conductor, validaciones, choques de horario, programación en lote (3 meses), omisiones, deshacer, aislamiento por empresa, permisos y operación habilitada por el turno de hoy. |
 | `test_api.py` | Tests previos del proyecto (humo, rutas protegidas, flujo de entrega). Se volvió hermético: antes dependía de que el producto ID 1 existiera en la base de desarrollo. |
 
