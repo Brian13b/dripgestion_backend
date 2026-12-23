@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     # max_connections de PostgreSQL.
     DB_POOL_SIZE: int = 20
 
+    # Aviso de errores en producción (ver app/core/monitoreo.py). Vacío: apagado.
+    SENTRY_DSN: str = ""
+
     ALLOWED_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173,https://dripgestion.vercel.app"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")

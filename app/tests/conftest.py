@@ -30,6 +30,7 @@ os.environ["REDIS_URL"] = ""
 os.environ["CLOUDINARY_CLOUD_NAME"] = ""
 os.environ["CLOUDINARY_API_KEY"] = ""
 os.environ["CLOUDINARY_API_SECRET"] = ""
+os.environ["SENTRY_DSN"] = ""
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

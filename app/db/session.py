@@ -8,6 +8,7 @@ engine = create_engine(
     pool_size=settings.DB_POOL_SIZE,
     max_overflow=5,
     pool_pre_ping=True,
+    hide_parameters=True,  # los errores de base no incluyen teléfonos ni claves en el log ni en Sentry
 )
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)

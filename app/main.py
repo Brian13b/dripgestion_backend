@@ -16,10 +16,13 @@ from app.api.api import api_router
 from app.core.concurrencia import LimiteConcurrencia
 from app.core.config import settings
 from app.core.limiter import limiter
+from app.core import monitoreo
 from app.db.base import Base
 from app.db.session import SessionLocal, engine
 
 logger = logging.getLogger(__name__)
+
+monitoreo.iniciar(settings.SENTRY_DSN)  # antes de crear la app
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):

@@ -6,7 +6,7 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app import models, schemas
-from app.core import security
+from app.core import monitoreo, security
 from app.core.config import settings
 from app.db.session import SessionLocal, get_db
 
@@ -52,6 +52,9 @@ def get_current_user(db: Session = Depends(get_db), token: str = Depends(reusabl
             status_code=status.HTTP_401_UNAUTHORIZED, 
             detail="Sesión invalidada. Por favor, vuelva a iniciar sesión."
         )
+
+    if user.tenant_id:
+        monitoreo.marcar_empresa(user.tenant_id)
 
     if user.role != models.user.UserRole.SUPERADMIN:
         if not user.tenant_id:
