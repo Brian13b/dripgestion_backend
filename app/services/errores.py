@@ -18,3 +18,7 @@ class ErrorInterno(Exception):
 
   No hereda de ValueError: no es un error de negocio ni debe responderse como tal.
   """
+
+
+class DemasiadosIntentos(Exception):
+    """Se agotó el cupo de intentos de una cuenta."""

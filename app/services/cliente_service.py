@@ -1,4 +1,4 @@
-from app.core import security, validadores
+from app.core import intentos_login, security, validadores
 from app.crud import crud_cliente, crud_logistica
 from app.models.cliente import Cliente
 from app.models.equipo import Cargo, Equipo
@@ -167,6 +167,8 @@ def actualizar_cliente(
 
   db.commit()
   db.refresh(cliente)
+  if nuevo_pin and usuario:
+    intentos_login.liberar(intentos_login.de_usuario(usuario.id))
 
   tipos_envase = (
       db.query(TipoEnvase).filter(TipoEnvase.tenant_id == tenant_id).all()

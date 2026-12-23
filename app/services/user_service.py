@@ -1,4 +1,5 @@
 from sqlalchemy.orm import Session
+from app.core import intentos_login
 from app.crud import crud_user
 from app.models.user import User, UserRole
 from app.schemas.user import UserCreate, UserUpdate
@@ -76,7 +77,9 @@ def actualizar_usuario(db: Session, user_id: int, user_in: UserUpdate, tenant_id
     user_actualizado = crud_user.update_user_within_tenant(db, user_id, user_in, tenant_id)
     if not user_actualizado:
         raise ValueError("Usuario no encontrado o no pertenece a la empresa.")
-        
+    if user_in.password:
+        intentos_login.liberar(intentos_login.de_usuario(user_id))
+
     return user_actualizado
 
 def eliminar_usuario(db: Session, user_id: int, tenant_id: int, actor_id: int):

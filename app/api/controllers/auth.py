@@ -9,6 +9,7 @@ from app.core.limiter import limiter
 from app.db.session import get_db
 from app.schemas.user import UserResponse
 from app.services import auth_service
+from app.services.errores import DemasiadosIntentos
 
 router = APIRouter()
 
@@ -20,6 +21,8 @@ def login_access_token(request: Request, db: Session = Depends(get_db), form_dat
             db, form_data.username, form_data.password, x_tenant_id
         )
         return auth_service.generar_token_acceso(user)
+    except DemasiadosIntentos as e:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(e))
     except ValueError as e:
         status_code = (
             status.HTTP_400_BAD_REQUEST
