@@ -36,12 +36,6 @@ def borrar_imagen(public_id: str) -> None:
 
 
 def subir_logo(file: UploadFile, tenant_id: int, old_public_id: str = None):
-    if old_public_id:
-        try:
-            cloudinary.uploader.destroy(old_public_id)
-        except Exception as e:
-            logger.error(f"Error borrando logo viejo en Cloudinary: {str(e)}", exc_info=True)
-
     folder_path = f"drip_gestion/tenants/tenant_{tenant_id}"
     
     result = cloudinary.uploader.upload(
@@ -49,6 +43,10 @@ def subir_logo(file: UploadFile, tenant_id: int, old_public_id: str = None):
         folder=folder_path,
         overwrite=True
     )
+
+    # El viejo se borra recién con el nuevo arriba: si la subida falla, la empresa no queda sin logo.
+    if old_public_id != result.get("public_id"):
+        borrar_imagen(old_public_id)
 
     return {
         "logo_url": result.get("secure_url"),

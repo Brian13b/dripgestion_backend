@@ -53,18 +53,19 @@ def update_tenant_config(config_in: TenantUpdate, db: Session = Depends(get_db),
 def update_tenant(tenant_id: int, tenant_in: TenantUpdate, db: Session = Depends(get_db), superadmin: User = Depends(deps.get_current_superadmin),):
   return _actualizar_tenant(db, tenant_id, tenant_in.model_dump(exclude_unset=True))
     
+# `def` y no `async def`: Cloudinary bloquea; en un hilo aparte el resto del servidor sigue atendiendo.
 @router.post("/config/logo")
-async def upload_tenant_logo(file: UploadFile = File(...), db: Session = Depends(get_db), current_admin: User = Depends(deps.get_current_admin), _plan: User = Depends(deps.requiere_funcion("marca"))):
+def upload_tenant_logo(file: UploadFile = File(...), db: Session = Depends(get_db), current_admin: User = Depends(deps.get_current_admin), _plan: User = Depends(deps.requiere_funcion("marca"))):
 
     file.file.seek(0, 2) 
     file_size = file.file.tell() 
-    await file.seek(0) 
+    file.file.seek(0) 
     
     if file_size > MAX_UPLOAD_SIZE:
         raise HTTPException(status_code=413, detail="El archivo es demasiado grande. Máximo 5MB.")
     
-    header = await file.read(20)
-    await file.seek(0) 
+    header = file.file.read(20)
+    file.file.seek(0) 
     
     is_valid_image = any(header.startswith(magic) for magic in MAGIC_NUMBERS.values())
     
